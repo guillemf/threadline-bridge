@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use bridge_core::{BridgeError, WriteAuthority};
+use bridge_core::{BridgeError, Timestamp, WriteAuthority};
 use subtle::ConstantTimeEq;
 
 /// Authorises writes that present the operator's access key.
@@ -23,7 +23,7 @@ impl AccessKeyAuthority {
 // shortcut: `ct_eq` on slices of different length returns early, so only the key's length
 // can leak by timing; hash both sides first if that ever matters.
 impl WriteAuthority for AccessKeyAuthority {
-    fn authorise(&self, credential: Option<&str>) -> Result<(), BridgeError> {
+    fn authorise(&mut self, credential: Option<&str>, _now: Timestamp) -> Result<(), BridgeError> {
         match credential {
             Some(given) if bool::from(given.as_bytes().ct_eq(&self.key)) => Ok(()),
             _ => Err(BridgeError::NotAuthorised),
@@ -43,8 +43,8 @@ mod tests {
 
     #[test]
     fn only_the_exact_key_is_authorised() {
-        let authority = AccessKeyAuthority::new("correct-horse-battery");
-        assert!(authority.authorise(Some("correct-horse-battery")).is_ok());
+        let mut authority = AccessKeyAuthority::new("correct-horse-battery");
+        assert!(authority.authorise(Some("correct-horse-battery"), 0).is_ok());
         for wrong in [
             None,
             Some(""),
@@ -52,7 +52,19 @@ mod tests {
             Some("correct-horse-batteryy"),
             Some("Correct-horse-battery"),
         ] {
-            assert_eq!(authority.authorise(wrong), Err(BridgeError::NotAuthorised), "{wrong:?}");
+            assert_eq!(
+                authority.authorise(wrong, 0),
+                Err(BridgeError::NotAuthorised),
+                "{wrong:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_key_is_reusable() {
+        let mut authority = AccessKeyAuthority::new("correct-horse-battery");
+        for _ in 0..3 {
+            assert!(authority.authorise(Some("correct-horse-battery"), 0).is_ok());
         }
     }
 

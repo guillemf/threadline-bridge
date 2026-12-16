@@ -21,8 +21,13 @@ pub use client::{Client, Reply, TestMailbox};
 pub trait Harness {
     /// Base URL of the running bridge, without a trailing slash.
     fn base_url(&self) -> String;
-    /// The operator access key (or equivalent write credential) the bridge accepts.
-    fn access_key(&self) -> String;
+    /// A write credential the bridge accepts. Called once per use: a reusable key returns the
+    /// same string every time, a token bridge mints a fresh single-use token.
+    fn write_credential(&self) -> String;
+    /// Whether a credential works only once (tokens) rather than repeatedly (an access key).
+    fn single_use_credentials(&self) -> bool {
+        false
+    }
     /// The limits the bridge was started with.
     fn limits(&self) -> bridge_core::Limits;
     /// Moves the bridge's clock forward.
@@ -47,7 +52,13 @@ macro_rules! protocol_suite {
             a_mailbox_stops_accepting_at_its_envelope_quota,
             a_mailbox_is_deleted_by_its_key,
             a_signature_for_reading_cannot_delete_the_mailbox,
-            a_signature_for_reading_cannot_acknowledge
+            a_signature_for_reading_cannot_acknowledge,
+            a_batch_acknowledgement_leaves_the_skipped_envelope_readable,
+            a_reused_write_credential_is_refused,
+            renewal_needs_a_valid_challenge_and_credential,
+            posts_are_refused_after_the_posting_window_lapses,
+            the_daily_post_quota_is_enforced,
+            a_mailbox_is_rate_limited_per_minute
         );
     };
     (@tests $make:expr; $($name:ident),+) => {

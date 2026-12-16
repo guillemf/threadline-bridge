@@ -56,14 +56,24 @@ impl Config {
     pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let defaults = Limits::default();
         let limits = Limits {
-            max_mailboxes: number(&get, "BRIDGE_MAX_MAILBOXES", defaults.max_mailboxes)?,
-            max_total_bytes: number(&get, "BRIDGE_MAX_TOTAL_BYTES", defaults.max_total_bytes)?,
+            max_mailboxes: Some(number(
+                &get,
+                "BRIDGE_MAX_MAILBOXES",
+                defaults.max_mailboxes.unwrap_or(u64::MAX),
+            )?),
+            max_total_bytes: Some(number(
+                &get,
+                "BRIDGE_MAX_TOTAL_BYTES",
+                defaults.max_total_bytes.unwrap_or(u64::MAX),
+            )?),
             max_envelopes_per_mailbox: number(
                 &get,
                 "BRIDGE_MAX_ENVELOPES_PER_MAILBOX",
                 defaults.max_envelopes_per_mailbox,
             )?,
             max_bytes_per_mailbox: number(&get, "BRIDGE_MAX_BYTES_PER_MAILBOX", defaults.max_bytes_per_mailbox)?,
+            max_posts_per_day: number(&get, "BRIDGE_MAX_POSTS_PER_DAY", defaults.max_posts_per_day)?,
+            max_requests_per_minute: number(&get, "BRIDGE_MAX_REQUESTS_PER_MINUTE", defaults.max_requests_per_minute)?,
             ..defaults
         };
         let listen = get("BRIDGE_LISTEN").unwrap_or_else(|| "0.0.0.0:8080".into());

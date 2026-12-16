@@ -22,14 +22,29 @@ pub trait Entropy {
     fn fill(&self, buffer: &mut [u8]);
 }
 
-/// Decides whether a request may create a mailbox. Posting is authorised by the mailbox's own
-/// delivery capability and reads, acks and deletion by its signature; neither goes through here.
+/// Decides whether a request may create or renew a mailbox. Posting is authorised by the
+/// mailbox's own delivery capability and reads, acks and deletion by its signature; neither goes
+/// through here.
+///
+/// Authorising may *redeem* the credential: a single-use token is spent by the call that accepts
+/// it, so the authority (not the core) owns the spent-token record. A reusable key (self-host)
+/// just stays valid.
 pub trait WriteAuthority {
-    /// `credential` is the bearer credential from the `Authorization` header, if any.
+    /// `credential` is the bearer credential from the `Authorization` header, if any; `now` lets
+    /// a token authority check the credential's validity period.
     ///
     /// # Errors
     /// [`BridgeError::NotAuthorised`] to refuse.
-    fn authorise(&self, credential: Option<&str>) -> Result<(), BridgeError>;
+    fn authorise(&mut self, credential: Option<&str>, now: Timestamp) -> Result<(), BridgeError>;
+}
+
+/// The two counters a mailbox keeps, each over its own period.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum UsageKind {
+    /// Every request addressed to the mailbox, per minute.
+    Requests = 1,
+    /// Envelopes posted, per UTC day.
+    Posts = 2,
 }
 
 /// A mailbox as stored: its key and what it currently holds.
@@ -43,6 +58,8 @@ pub struct MailboxRecord {
     pub envelopes: u64,
     /// Bytes held.
     pub bytes: u64,
+    /// When the mailbox was created or last renewed.
+    pub renewed_at: Timestamp,
 }
 
 /// The two secrets-derived values a client registers when it creates a mailbox.
@@ -80,7 +97,19 @@ pub trait MailboxStore {
     /// # Errors
     /// [`StoreError`] when the backend fails.
     fn create_mailbox(&mut self, id: &MailboxId, keys: &MailboxKeys, now: Timestamp) -> Result<(), StoreError>;
-    /// Removes the mailbox with its envelopes and challenges.
+    /// Records a renewal at `now`.
+    ///
+    /// # Errors
+    /// [`StoreError`] when the backend fails.
+    fn renew_mailbox(&mut self, id: &MailboxId, now: Timestamp) -> Result<(), StoreError>;
+    /// Adds one to the mailbox's `kind` counter for `period` and returns the new count. A
+    /// counter whose stored period differs starts again from one, so only the current period
+    /// is kept.
+    ///
+    /// # Errors
+    /// [`StoreError`] when the backend fails.
+    fn bump_usage(&mut self, id: &MailboxId, kind: UsageKind, period: u64) -> Result<u64, StoreError>;
+    /// Removes the mailbox with its envelopes, challenges and counters.
     ///
     /// # Errors
     /// [`StoreError`] when the backend fails.
@@ -100,11 +129,11 @@ pub trait MailboxStore {
         after: EnvelopeId,
         limit: usize,
     ) -> Result<Vec<StoredEnvelope>, StoreError>;
-    /// Deletes one envelope; `true` if it existed.
+    /// Deletes the given envelopes in one transaction; ids that are already gone are skipped.
     ///
     /// # Errors
     /// [`StoreError`] when the backend fails.
-    fn delete_envelope(&mut self, id: &MailboxId, envelope: EnvelopeId) -> Result<bool, StoreError>;
+    fn delete_envelopes(&mut self, id: &MailboxId, envelopes: &[EnvelopeId]) -> Result<(), StoreError>;
     /// Deletes envelopes received strictly before `cutoff`; returns how many.
     ///
     /// # Errors

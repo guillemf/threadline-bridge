@@ -60,6 +60,8 @@ pub enum Action {
     Acknowledge = 2,
     /// Delete the mailbox.
     DeleteMailbox = 3,
+    /// Renew the mailbox, reopening its posting window.
+    Renew = 4,
 }
 
 /// The exact bytes a client signs: label ‖ action tag (1 byte) ‖ mailbox id ‖ nonce.

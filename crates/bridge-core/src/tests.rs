@@ -27,7 +27,7 @@ fn an_envelope_is_deleted_after_acknowledgement() {
     let sent = post_one(&mut bridge, &id, KIB);
     assert_eq!(read_ids(&mut bridge, &id, &key), vec![sent]);
     let proof = sign_challenge(&mut bridge, &id, &key, Action::Acknowledge);
-    bridge.acknowledge(&id, sent, &proof).unwrap();
+    bridge.acknowledge(&id, &[sent], &proof).unwrap();
     assert_eq!(read_ids(&mut bridge, &id, &key), Vec::<EnvelopeId>::new());
 }
 
@@ -230,7 +230,7 @@ fn a_mailbox_stops_accepting_at_its_byte_quota() {
 #[test]
 fn the_bridge_stops_creating_mailboxes_at_its_global_cap() {
     let (mut bridge, _) = bridge_with(Limits {
-        max_mailboxes: 2,
+        max_mailboxes: Some(2),
         ..Limits::default()
     });
     open_mailbox(&mut bridge);
@@ -245,7 +245,7 @@ fn the_bridge_stops_creating_mailboxes_at_its_global_cap() {
 #[test]
 fn the_bridge_stops_accepting_at_its_global_byte_cap() {
     let (mut bridge, _) = bridge_with(Limits {
-        max_total_bytes: 2 * KIB as u64,
+        max_total_bytes: Some(2 * KIB as u64),
         ..Limits::default()
     });
     let (first, _) = open_mailbox(&mut bridge);
@@ -307,7 +307,7 @@ fn acknowledging_an_envelope_twice_is_harmless() {
     let sent = post_one(&mut bridge, &id, KIB);
     for _ in 0..2 {
         let proof = sign_challenge(&mut bridge, &id, &key, Action::Acknowledge);
-        bridge.acknowledge(&id, sent, &proof).unwrap();
+        bridge.acknowledge(&id, &[sent], &proof).unwrap();
     }
 }
 
@@ -370,8 +370,175 @@ fn a_signature_for_reading_cannot_acknowledge() {
     let sent = post_one(&mut bridge, &id, KIB);
     let read_proof = sign_challenge(&mut bridge, &id, &key, Action::Read);
     assert_eq!(
-        bridge.acknowledge(&id, sent, &read_proof),
+        bridge.acknowledge(&id, &[sent], &read_proof),
         Err(BridgeError::ChallengeRejected)
     );
     assert_eq!(read_ids(&mut bridge, &id, &key), vec![sent]);
+}
+
+type TokensBridge = Bridge<MemoryStore, SingleUseTokens, ManualClock, CountingEntropy>;
+
+fn tokens_bridge(limits: Limits) -> (TokensBridge, ManualClock) {
+    let clock = ManualClock::default();
+    let bridge = Bridge::new(
+        MemoryStore::default(),
+        SingleUseTokens::default(),
+        clock.clone(),
+        CountingEntropy::default(),
+        limits,
+    );
+    (bridge, clock)
+}
+
+fn post_status(bridge: &mut TestBridge, id: &MailboxId) -> Result<PostedEnvelope, BridgeError> {
+    bridge.post(Some(CAPABILITY), id, &envelope(KIB))
+}
+
+#[test]
+fn a_reused_single_use_token_is_refused() {
+    let (mut bridge, _) = tokens_bridge(Limits::default());
+    let keys = keys_for(&new_signing_key(), 1);
+    bridge
+        .create_mailbox(Some("token-a"), &new_mailbox_id(), &keys)
+        .unwrap();
+    assert_eq!(
+        bridge.create_mailbox(Some("token-a"), &new_mailbox_id(), &keys),
+        Err(BridgeError::NotAuthorised)
+    );
+    bridge
+        .create_mailbox(Some("token-b"), &new_mailbox_id(), &keys)
+        .unwrap();
+}
+
+#[test]
+fn renewal_needs_a_valid_challenge_and_a_valid_credential() {
+    let (mut bridge, _) = tokens_bridge(Limits::default());
+    let (id, key) = (new_mailbox_id(), new_signing_key());
+    bridge.create_mailbox(Some("token-1"), &id, &keys_for(&key, 1)).unwrap();
+    let challenge = |bridge: &mut TokensBridge, key: &ed25519_dalek::SigningKey, action| {
+        let nonce: Nonce = bridge.challenge(&id).unwrap().nonce.parse().unwrap();
+        SignedChallenge {
+            signature: key.sign(&challenge_message(action, &id, &nonce)).to_bytes(),
+            nonce,
+        }
+    };
+    let stranger = challenge(&mut bridge, &new_signing_key(), Action::Renew);
+    assert_eq!(
+        bridge.renew_mailbox(Some("token-2"), &id, &stranger),
+        Err(BridgeError::ChallengeRejected)
+    );
+    let for_reading = challenge(&mut bridge, &key, Action::Read);
+    assert_eq!(
+        bridge.renew_mailbox(Some("token-2"), &id, &for_reading),
+        Err(BridgeError::ChallengeRejected)
+    );
+    let good = challenge(&mut bridge, &key, Action::Renew);
+    assert_eq!(
+        bridge.renew_mailbox(Some("nope"), &id, &good),
+        Err(BridgeError::NotAuthorised)
+    );
+    let good = challenge(&mut bridge, &key, Action::Renew);
+    bridge.renew_mailbox(Some("token-2"), &id, &good).unwrap();
+    let again = challenge(&mut bridge, &key, Action::Renew);
+    assert_eq!(
+        bridge.renew_mailbox(Some("token-2"), &id, &again),
+        Err(BridgeError::NotAuthorised),
+        "the token was spent; the failed proofs never spent token-2"
+    );
+}
+
+#[test]
+fn a_mailbox_stops_taking_posts_when_its_window_lapses_and_renewal_reopens_it() {
+    let window = 48 * 3600;
+    let (mut bridge, clock) = bridge_with(Limits {
+        posting_window_secs: Some(window),
+        max_requests_per_minute: 1000,
+        ..Limits::default()
+    });
+    let (id, key) = open_mailbox(&mut bridge);
+    clock.0.set(window);
+    post_status(&mut bridge, &id).unwrap();
+    clock.0.set(window + 1);
+    assert_eq!(post_status(&mut bridge, &id), Err(BridgeError::PostingWindowClosed));
+    assert_eq!(read_ids(&mut bridge, &id, &key).len(), 1, "reads work after the window");
+    let proof = sign_challenge(&mut bridge, &id, &key, Action::Renew);
+    bridge.renew_mailbox(Some(ACCESS), &id, &proof).unwrap();
+    post_status(&mut bridge, &id).unwrap();
+}
+
+#[test]
+fn with_no_posting_window_a_mailbox_takes_posts_for_as_long_as_it_lives() {
+    let (mut bridge, clock) = bridge_with(Limits::default());
+    let (id, _) = open_mailbox(&mut bridge);
+    clock.0.set(10 * 24 * 3600);
+    post_status(&mut bridge, &id).unwrap();
+}
+
+#[test]
+fn a_mailbox_stops_accepting_at_its_daily_post_quota_and_resumes_next_day() {
+    let (mut bridge, clock) = bridge_with(Limits {
+        max_posts_per_day: 2,
+        ..Limits::default()
+    });
+    let (id, _) = open_mailbox(&mut bridge);
+    post_status(&mut bridge, &id).unwrap();
+    post_status(&mut bridge, &id).unwrap();
+    assert_eq!(post_status(&mut bridge, &id), Err(BridgeError::DailyPostQuota));
+    clock.0.set(24 * 3600);
+    post_status(&mut bridge, &id).unwrap();
+}
+
+#[test]
+fn a_mailbox_is_rate_limited_per_minute_across_all_operations() {
+    let (mut bridge, clock) = bridge_with(Limits {
+        max_requests_per_minute: 3,
+        ..Limits::default()
+    });
+    let (id, _) = open_mailbox(&mut bridge);
+    bridge.challenge(&id).unwrap();
+    post_status(&mut bridge, &id).unwrap();
+    bridge.challenge(&id).unwrap();
+    assert_eq!(bridge.challenge(&id), Err(BridgeError::RateLimited));
+    assert_eq!(post_status(&mut bridge, &id), Err(BridgeError::RateLimited));
+    clock.0.set(60);
+    post_status(&mut bridge, &id).unwrap();
+}
+
+#[test]
+fn a_bridge_without_global_caps_keeps_creating_mailboxes() {
+    let (mut bridge, _) = bridge_with(Limits {
+        max_mailboxes: None,
+        max_total_bytes: None,
+        ..Limits::default()
+    });
+    for _ in 0..3 {
+        open_mailbox(&mut bridge);
+    }
+}
+
+#[test]
+fn one_proof_acknowledges_many_envelopes_and_a_skipped_one_stays_listed() {
+    let (mut bridge, _) = bridge_with(Limits::default());
+    let (id, key) = open_mailbox(&mut bridge);
+    let sent: Vec<_> = (0..4).map(|_| post_one(&mut bridge, &id, KIB)).collect();
+    let proof = sign_challenge(&mut bridge, &id, &key, Action::Acknowledge);
+    bridge
+        .acknowledge(&id, &[sent[0], sent[1], sent[3], 9_999], &proof)
+        .unwrap();
+    assert_eq!(read_ids(&mut bridge, &id, &key), vec![sent[2]]);
+}
+
+#[test]
+fn an_acknowledgement_of_no_ids_or_too_many_is_refused() {
+    let (mut bridge, _) = bridge_with(Limits::default());
+    let (id, key) = open_mailbox(&mut bridge);
+    let proof = sign_challenge(&mut bridge, &id, &key, Action::Acknowledge);
+    assert_eq!(bridge.acknowledge(&id, &[], &proof), Err(BridgeError::AckBatchInvalid));
+    let too_many: Vec<EnvelopeId> = (1..=101).collect();
+    assert_eq!(
+        bridge.acknowledge(&id, &too_many, &proof),
+        Err(BridgeError::AckBatchInvalid)
+    );
+    let hundred: Vec<EnvelopeId> = (1..=100).collect();
+    bridge.acknowledge(&id, &hundred, &proof).unwrap();
 }

@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bridge_core::{Bridge, Clock, Limits};
-use bridge_protocol_tests::{protocol_suite, Harness};
+use bridge_protocol_tests::{protocol_suite, scenarios, Harness};
 use bridge_selfhost::app::SelfHostBridge;
 use bridge_selfhost::authority::AccessKeyAuthority;
 use bridge_selfhost::runtime::OsEntropy;
@@ -69,7 +69,7 @@ impl Harness for SelfHostHarness {
     fn base_url(&self) -> String {
         self.base.clone()
     }
-    fn access_key(&self) -> String {
+    fn write_credential(&self) -> String {
         ACCESS_KEY.into()
     }
     fn limits(&self) -> Limits {
@@ -89,6 +89,45 @@ impl Harness for SelfHostHarness {
 
 protocol_suite!(SelfHostHarness::start(Limits::default()));
 
+#[test]
+fn a_lapsed_posting_window_is_enforced_and_renewal_reopens_it() {
+    let limits = Limits {
+        posting_window_secs: Some(48 * 3600),
+        ..Limits::default()
+    };
+    scenarios::posts_are_refused_after_the_posting_window_lapses(&SelfHostHarness::start(limits));
+}
+
+#[test]
+fn a_small_daily_post_quota_is_enforced_and_resets_next_day() {
+    let limits = Limits {
+        max_posts_per_day: 3,
+        ..Limits::default()
+    };
+    scenarios::the_daily_post_quota_is_enforced(&SelfHostHarness::start(limits));
+}
+
+#[test]
+fn a_small_rate_limit_is_enforced_and_recovers() {
+    let limits = Limits {
+        max_requests_per_minute: 5,
+        ..Limits::default()
+    };
+    scenarios::a_mailbox_is_rate_limited_per_minute(&SelfHostHarness::start(limits));
+}
+
+#[test]
+fn a_bridge_without_global_caps_keeps_accepting() {
+    let (_harness, client) = small(Limits {
+        max_mailboxes: None,
+        max_total_bytes: None,
+        ..Limits::default()
+    });
+    for _ in 0..3 {
+        client.deliver(&client.open(ACCESS_KEY), 1024);
+    }
+}
+
 fn small(limits: Limits) -> (SelfHostHarness, bridge_protocol_tests::Client) {
     let harness = SelfHostHarness::start(limits);
     let client = bridge_protocol_tests::Client::new(harness.base_url());
@@ -98,7 +137,7 @@ fn small(limits: Limits) -> (SelfHostHarness, bridge_protocol_tests::Client) {
 #[test]
 fn the_bridge_refuses_new_mailboxes_at_its_global_cap() {
     let (harness, client) = small(Limits {
-        max_mailboxes: 2,
+        max_mailboxes: Some(2),
         ..Limits::default()
     });
     client.open(ACCESS_KEY);
@@ -111,7 +150,7 @@ fn the_bridge_refuses_new_mailboxes_at_its_global_cap() {
 #[test]
 fn the_bridge_refuses_envelopes_at_its_global_byte_cap() {
     let (_harness, client) = small(Limits {
-        max_total_bytes: 1024,
+        max_total_bytes: Some(1024),
         ..Limits::default()
     });
     let (first, second) = (client.open(ACCESS_KEY), client.open(ACCESS_KEY));

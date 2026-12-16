@@ -7,11 +7,14 @@ use subtle::ConstantTimeEq;
 
 use crate::error::BridgeError;
 use crate::limits::Limits;
-use crate::ports::{Clock, Entropy, MailboxKeys, MailboxRecord, MailboxStore, WriteAuthority};
+use crate::ports::{Clock, Entropy, MailboxKeys, MailboxRecord, MailboxStore, UsageKind, WriteAuthority};
 use crate::types::{
     challenge_message, Action, Challenge, EnvelopeId, EnvelopeList, EnvelopeView, MailboxId, Nonce, PostedEnvelope,
     SignedChallenge, BUCKET_SIZES,
 };
+
+const SECS_PER_MINUTE: u64 = 60;
+const SECS_PER_DAY: u64 = 24 * 60 * 60;
 
 /// Mailbox rules over an adapter's storage, clock, entropy and write authority.
 pub struct Bridge<S, A, C, E> {
@@ -44,13 +47,15 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
         id: &MailboxId,
         keys: &MailboxKeys,
     ) -> Result<(), BridgeError> {
-        self.authority.authorise(credential)?;
+        self.authority.authorise(credential, self.clock.now())?;
         VerifyingKey::from_bytes(&keys.verification_key).map_err(|_| BridgeError::InvalidKey)?;
         if self.store.mailbox(id)?.is_some() {
             return Err(BridgeError::MailboxExists);
         }
-        if self.store.totals()?.mailboxes >= self.limits.max_mailboxes {
-            return Err(BridgeError::GlobalCap);
+        if let Some(cap) = self.limits.max_mailboxes {
+            if self.store.totals()?.mailboxes >= cap {
+                return Err(BridgeError::GlobalCap);
+            }
         }
         Ok(self.store.create_mailbox(id, keys, self.clock.now())?)
     }
@@ -67,21 +72,34 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
         id: &MailboxId,
         body: &[u8],
     ) -> Result<PostedEnvelope, BridgeError> {
-        let mailbox = self.store.mailbox(id)?;
-        let mailbox = mailbox
-            .filter(|m| holds_capability(m, capability))
-            .ok_or(BridgeError::NotAuthorised)?;
+        let mailbox = self.store.mailbox(id)?.ok_or(BridgeError::NotAuthorised)?;
+        self.throttle(id)?;
+        if !holds_capability(&mailbox, capability) {
+            return Err(BridgeError::NotAuthorised);
+        }
+        self.check_posting_window(&mailbox)?;
         if !BUCKET_SIZES.contains(&body.len()) {
             return Err(BridgeError::EnvelopeSizeInvalid);
         }
         let size = body.len() as u64;
+        // A post refused below (mailbox quota, global cap) still spends today's allowance:
+        // counting before the checks keeps the counter to one write.
+        if self
+            .store
+            .bump_usage(id, UsageKind::Posts, self.clock.now() / SECS_PER_DAY)?
+            > self.limits.max_posts_per_day
+        {
+            return Err(BridgeError::DailyPostQuota);
+        }
         if mailbox.envelopes >= self.limits.max_envelopes_per_mailbox
             || mailbox.bytes + size > self.limits.max_bytes_per_mailbox
         {
             return Err(BridgeError::MailboxQuota);
         }
-        if self.store.totals()?.bytes + size > self.limits.max_total_bytes {
-            return Err(BridgeError::GlobalCap);
+        if let Some(cap) = self.limits.max_total_bytes {
+            if self.store.totals()?.bytes + size > cap {
+                return Err(BridgeError::GlobalCap);
+            }
         }
         let envelope_id = self.store.append_envelope(id, body, self.clock.now())?;
         Ok(PostedEnvelope { envelope_id })
@@ -93,6 +111,7 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
     /// Unknown mailbox, too many live challenges, or storage failure.
     pub fn challenge(&mut self, id: &MailboxId) -> Result<Challenge, BridgeError> {
         self.store.mailbox(id)?.ok_or(BridgeError::MailboxNotFound)?;
+        self.throttle(id)?;
         let now = self.clock.now();
         if self.store.live_challenges(id, now)? >= self.limits.max_pending_challenges {
             return Err(BridgeError::TooManyChallenges);
@@ -128,20 +147,24 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
         })
     }
 
-    /// Acknowledges (deletes) one envelope. Needs the mailbox's signature.
+    /// Acknowledges (deletes) the named envelopes under one signature, so a receiver can leave
+    /// some queued (for instance one it cannot read yet). Needs the mailbox's signature.
     ///
     /// # Errors
-    /// Challenge rejected, unknown mailbox, or storage failure. Acknowledging an envelope
-    /// that is already gone is not an error: acks are idempotent.
+    /// [`BridgeError::AckBatchInvalid`] for an empty list or more than one list page of ids
+    /// (checked before the nonce is spent); challenge rejected, unknown mailbox, or storage
+    /// failure. An id that is already gone is not an error: acks are idempotent.
     pub fn acknowledge(
         &mut self,
         id: &MailboxId,
-        envelope: EnvelopeId,
+        envelopes: &[EnvelopeId],
         proof: &SignedChallenge,
     ) -> Result<(), BridgeError> {
+        if envelopes.is_empty() || envelopes.len() > self.limits.max_list_page {
+            return Err(BridgeError::AckBatchInvalid);
+        }
         self.verify(Action::Acknowledge, id, proof)?;
-        self.store.delete_envelope(id, envelope)?;
-        Ok(())
+        Ok(self.store.delete_envelopes(id, envelopes)?)
     }
 
     /// Deletes the mailbox and everything in it. Needs the mailbox's signature.
@@ -151,6 +174,23 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
     pub fn delete_mailbox(&mut self, id: &MailboxId, proof: &SignedChallenge) -> Result<(), BridgeError> {
         self.verify(Action::DeleteMailbox, id, proof)?;
         Ok(self.store.delete_mailbox(id)?)
+    }
+
+    /// Renews the mailbox: reopens its posting window from now. Needs a valid write credential
+    /// (a token spent per renewal) and the mailbox's signature over a challenge made for
+    /// [`Action::Renew`]. The signature is checked first, so a bad proof never spends a token.
+    ///
+    /// # Errors
+    /// Challenge rejected, not authorised, unknown mailbox, or storage failure.
+    pub fn renew_mailbox(
+        &mut self,
+        credential: Option<&str>,
+        id: &MailboxId,
+        proof: &SignedChallenge,
+    ) -> Result<(), BridgeError> {
+        self.verify(Action::Renew, id, proof)?;
+        self.authority.authorise(credential, self.clock.now())?;
+        Ok(self.store.renew_mailbox(id, self.clock.now())?)
     }
 
     /// Expiry pass: drops envelopes past their TTL and expired challenges. Returns the
@@ -169,6 +209,7 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
     /// for this action.
     fn verify(&mut self, action: Action, id: &MailboxId, proof: &SignedChallenge) -> Result<(), BridgeError> {
         let mailbox = self.store.mailbox(id)?.ok_or(BridgeError::MailboxNotFound)?;
+        self.throttle(id)?;
         let expires_at = self
             .store
             .take_challenge(id, &proof.nonce)?
@@ -180,6 +221,26 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
         let signature = Signature::from_bytes(&proof.signature);
         key.verify_strict(&challenge_message(action, id, &proof.nonce), &signature)
             .map_err(|_| BridgeError::ChallengeRejected)
+    }
+}
+
+impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E> {
+    /// Counts one request against the mailbox's per-minute allowance (fixed one-minute windows).
+    fn throttle(&mut self, id: &MailboxId) -> Result<(), BridgeError> {
+        let window = self.clock.now() / SECS_PER_MINUTE;
+        if self.store.bump_usage(id, UsageKind::Requests, window)? > self.limits.max_requests_per_minute {
+            return Err(BridgeError::RateLimited);
+        }
+        Ok(())
+    }
+
+    fn check_posting_window(&self, mailbox: &MailboxRecord) -> Result<(), BridgeError> {
+        match self.limits.posting_window_secs {
+            Some(window) if self.clock.now().saturating_sub(mailbox.renewed_at) > window => {
+                Err(BridgeError::PostingWindowClosed)
+            }
+            _ => Ok(()),
+        }
     }
 }
 
