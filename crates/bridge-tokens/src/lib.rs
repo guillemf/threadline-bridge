@@ -7,6 +7,7 @@
 
 mod client;
 mod error;
+mod issuer;
 mod keys;
 mod month;
 pub mod policy;
@@ -14,6 +15,7 @@ mod token;
 
 pub use client::PendingToken;
 pub use error::TokenError;
+pub use issuer::{polar_verdict, IssueError, Verdict};
 pub use keys::{MonthPublic, MonthSecret, KEY_BITS};
 pub use month::{Month, GRACE_SECS};
 pub use token::{Token, TokenId, SHARDS, SIGNATURE_LEN, WIRE_LEN};

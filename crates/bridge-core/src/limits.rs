@@ -32,6 +32,20 @@ pub struct Limits {
     pub max_list_page: usize,
 }
 
+impl Limits {
+    /// The hosted bridge: posts need a renewal in the last 48 hours, and no global caps because
+    /// tokens bound the total. Everything else is as [`Limits::default`].
+    #[must_use]
+    pub fn hosted() -> Self {
+        Self {
+            max_mailboxes: None,
+            max_total_bytes: None,
+            posting_window_secs: Some(48 * 60 * 60),
+            ..Self::default()
+        }
+    }
+}
+
 impl Default for Limits {
     /// Spike §3.4 defaults: 500 envelopes and 5 MiB per mailbox, 14 days TTL.
     fn default() -> Self {
@@ -48,5 +62,19 @@ impl Default for Limits {
             max_pending_challenges: 16,
             max_list_page: 100,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hosted_limits_window_posts_and_leave_the_totals_uncapped() {
+        let hosted = Limits::hosted();
+        assert_eq!(hosted.posting_window_secs, Some(48 * 3600));
+        assert_eq!((hosted.max_mailboxes, hosted.max_total_bytes), (None, None));
+        assert_eq!(hosted.max_posts_per_day, Limits::default().max_posts_per_day);
+        assert_eq!(hosted.envelope_ttl_secs, 14 * 24 * 3600);
     }
 }

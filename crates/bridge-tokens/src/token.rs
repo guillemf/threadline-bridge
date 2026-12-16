@@ -71,6 +71,13 @@ impl Token {
         })
     }
 
+    /// Name of the spent-token list that holds this token: `YYYY-MM:<shard in hex>`. A month's
+    /// lists can be dropped whole once the month's grace has passed.
+    #[must_use]
+    pub fn spent_list(&self) -> String {
+        format!("{}:{:x}", self.month, self.id().shard())
+    }
+
     /// The single-use identity.
     #[must_use]
     pub fn id(&self) -> TokenId {
@@ -121,6 +128,13 @@ mod tests {
         for bad in ["", "!!!", &wire[1..], &format!("{wire}AA"), &wire[..wire.len() - 4]] {
             assert!(Token::decode(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_token_is_listed_under_its_month_and_shard() {
+        let token = sample(1);
+        let name = token.spent_list();
+        assert_eq!(name, format!("2026-12:{:x}", token.id().shard()));
     }
 
     #[test]

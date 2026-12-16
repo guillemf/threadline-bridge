@@ -1,6 +1,6 @@
 //! Prints local-development issuer keys as `.dev.vars` lines: `just dev-keys`.
 //!
-//! Usage: `dev-keys [--months N]` (default 4). Starts at the month before the current one so
+//! Usage: `dev-keys [--months N]` (default 6). Starts at the month before the current one so
 //! the test clock can run a few weeks either way. The keys are throwaway; never use them in
 //! production, where keys come from the operator's secret store.
 
@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let months: u32 = match (args.next().as_deref(), args.next()) {
         (Some("--months"), Some(count)) => count.parse()?,
-        (None, _) => 4,
+        (None, _) => 6,
         _ => return Err("usage: dev-keys [--months N]".into()),
     };
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
