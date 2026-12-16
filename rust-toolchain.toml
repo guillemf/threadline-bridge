@@ -1,0 +1,7 @@
+# Pinned so a green local check means a green CI: with `stable`, CI's newer
+# rustfmt and clippy disagree with a developer's older default toolchain.
+# Same channel as Threadline. Bump deliberately, with any new lint fixes in the
+# same commit.
+[toolchain]
+channel = "1.99.0"
+components = ["clippy", "rustfmt"]

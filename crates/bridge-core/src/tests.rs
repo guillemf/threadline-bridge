@@ -28,7 +28,7 @@ fn an_envelope_is_deleted_after_acknowledgement() {
     assert_eq!(read_ids(&mut bridge, &id, &key), vec![sent]);
     let proof = sign_challenge(&mut bridge, &id, &key, Action::Acknowledge);
     bridge.acknowledge(&id, sent, &proof).unwrap();
-    assert!(read_ids(&mut bridge, &id, &key).is_empty());
+    assert_eq!(read_ids(&mut bridge, &id, &key), Vec::<EnvelopeId>::new());
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn unacknowledged_envelopes_expire() {
     assert_eq!(bridge.expire().unwrap(), 0);
     clock.0.set(Limits::default().envelope_ttl_secs + 1);
     assert_eq!(bridge.expire().unwrap(), 1);
-    assert!(read_ids(&mut bridge, &id, &key).is_empty());
+    assert_eq!(read_ids(&mut bridge, &id, &key), Vec::<EnvelopeId>::new());
 }
 
 #[test]

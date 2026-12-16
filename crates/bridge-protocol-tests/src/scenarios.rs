@@ -28,7 +28,7 @@ pub fn an_envelope_is_deleted_after_acknowledgement(harness: &impl Harness) {
             .status,
         204
     );
-    assert!(bridge.list_ids(&mailbox).is_empty());
+    assert_eq!(bridge.list_ids(&mailbox), Vec::<u64>::new());
 }
 
 /// Gherkin: unacknowledged envelopes expire.
@@ -42,7 +42,7 @@ pub fn unacknowledged_envelopes_expire(harness: &impl Harness) {
     assert_eq!(bridge.list_ids(&mailbox).len(), 1);
     harness.advance_clock(20);
     harness.run_expiry();
-    assert!(bridge.list_ids(&mailbox).is_empty());
+    assert_eq!(bridge.list_ids(&mailbox), Vec::<u64>::new());
 }
 
 /// Gherkin: only the mailbox key can read (no signature, wrong key, reused or expired nonce).

@@ -33,7 +33,11 @@ fn sources(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
 fn the_self_host_server_never_touches_the_peer_address() {
     let mut files = Vec::new();
     sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
-    assert!(!files.is_empty());
+    assert_ne!(
+        files,
+        Vec::<std::path::PathBuf>::new(),
+        "the guard must scan some source files"
+    );
     for file in files {
         let text = fs::read_to_string(&file).unwrap().to_lowercase();
         for token in FORBIDDEN {
