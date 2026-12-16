@@ -50,10 +50,22 @@ hex_id!(
     Nonce, 32
 );
 
-/// The exact bytes a client signs to prove it holds the mailbox key.
+/// What a signed challenge authorises. Its tag is part of the signed bytes, so a signature
+/// made for one action cannot authorise another.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Action {
+    /// List envelopes.
+    Read = 1,
+    /// Acknowledge (delete) one envelope.
+    Acknowledge = 2,
+    /// Delete the mailbox.
+    DeleteMailbox = 3,
+}
+
+/// The exact bytes a client signs: label ‖ action tag (1 byte) ‖ mailbox id ‖ nonce.
 #[must_use]
-pub fn challenge_message(mailbox: &MailboxId, nonce: &Nonce) -> Vec<u8> {
-    [CHALLENGE_LABEL, &mailbox.0, &nonce.0].concat()
+pub fn challenge_message(action: Action, mailbox: &MailboxId, nonce: &Nonce) -> Vec<u8> {
+    [CHALLENGE_LABEL, &[action as u8], &mailbox.0, &nonce.0].concat()
 }
 
 /// A nonce the bridge issued and the client's Ed25519 signature over [`challenge_message`].

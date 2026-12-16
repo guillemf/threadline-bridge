@@ -9,7 +9,7 @@ use crate::error::BridgeError;
 use crate::limits::Limits;
 use crate::ports::{Clock, Entropy, MailboxKeys, MailboxRecord, MailboxStore, WriteAuthority};
 use crate::types::{
-    challenge_message, Challenge, EnvelopeId, EnvelopeList, EnvelopeView, MailboxId, Nonce, PostedEnvelope,
+    challenge_message, Action, Challenge, EnvelopeId, EnvelopeList, EnvelopeView, MailboxId, Nonce, PostedEnvelope,
     SignedChallenge, BUCKET_SIZES,
 };
 
@@ -118,7 +118,7 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
         after: EnvelopeId,
         limit: Option<usize>,
     ) -> Result<EnvelopeList, BridgeError> {
-        self.verify(id, proof)?;
+        self.verify(Action::Read, id, proof)?;
         let limit = limit
             .unwrap_or(self.limits.max_list_page)
             .min(self.limits.max_list_page);
@@ -139,7 +139,7 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
         envelope: EnvelopeId,
         proof: &SignedChallenge,
     ) -> Result<(), BridgeError> {
-        self.verify(id, proof)?;
+        self.verify(Action::Acknowledge, id, proof)?;
         self.store.delete_envelope(id, envelope)?;
         Ok(())
     }
@@ -149,7 +149,7 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
     /// # Errors
     /// Challenge rejected, unknown mailbox, or storage failure.
     pub fn delete_mailbox(&mut self, id: &MailboxId, proof: &SignedChallenge) -> Result<(), BridgeError> {
-        self.verify(id, proof)?;
+        self.verify(Action::DeleteMailbox, id, proof)?;
         Ok(self.store.delete_mailbox(id)?)
     }
 
@@ -165,8 +165,9 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
         Ok(self.store.delete_envelopes_received_before(cutoff)?)
     }
 
-    /// Consumes the nonce (whatever the outcome) and checks it is live and signed by the key.
-    fn verify(&mut self, id: &MailboxId, proof: &SignedChallenge) -> Result<(), BridgeError> {
+    /// Consumes the nonce (whatever the outcome) and checks it is live and signed by the key
+    /// for this action.
+    fn verify(&mut self, action: Action, id: &MailboxId, proof: &SignedChallenge) -> Result<(), BridgeError> {
         let mailbox = self.store.mailbox(id)?.ok_or(BridgeError::MailboxNotFound)?;
         let expires_at = self
             .store
@@ -177,7 +178,7 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
         }
         let key = VerifyingKey::from_bytes(&mailbox.verification_key).map_err(|_| BridgeError::InvalidKey)?;
         let signature = Signature::from_bytes(&proof.signature);
-        key.verify_strict(&challenge_message(id, &proof.nonce), &signature)
+        key.verify_strict(&challenge_message(action, id, &proof.nonce), &signature)
             .map_err(|_| BridgeError::ChallengeRejected)
     }
 }

@@ -21,3 +21,10 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - uses: EmbarkStudios/cargo-deny-action@v2
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Build only: verifies the Dockerfile. No registry login, no push.
+      - run: docker build -t threadline-bridge:ci .

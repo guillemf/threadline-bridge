@@ -26,7 +26,7 @@ Design: Threadline ADR-0050 (encrypted sync bridge for Pro).
 |---|---|
 | Create a mailbox | Operator access key (self-host), `Authorization: Bearer <key>`. Header only, constant-time compare, never logged |
 | Post an envelope | That mailbox's delivery capability, `Authorization: Capability <base64url>`. The access key is neither required nor accepted. The bridge stores only SHA-256 of the capability |
-| Read, acknowledge, delete mailbox | A signed challenge: the mailbox's Ed25519 key signs `"threadline-bridge/v1/challenge" || mailbox id (16 bytes) || nonce (32 bytes)` over a single-use nonce that lives 60 seconds |
+| Read, acknowledge, delete mailbox | A signed challenge: the mailbox's Ed25519 key signs `"threadline-bridge/v1/challenge" || action (1 byte) || mailbox id (16 bytes) || nonce (32 bytes)` over a single-use nonce that lives 60 seconds. The action byte is 1 for list, 2 for acknowledge, 3 for deleting the mailbox, and the bridge checks it against the route called, so a signature for one action authorises no other |
 
 Credentials are never read from query parameters. The server never reads or stores the peer address
 (no `ConnectInfo`, no forwarded headers, no access log; a test guards the source). Envelope bodies are

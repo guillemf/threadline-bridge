@@ -181,10 +181,10 @@ pub fn open_mailbox(bridge: &mut TestBridge) -> (MailboxId, SigningKey) {
 }
 
 /// Asks for a challenge and signs it with `key`.
-pub fn sign_challenge(bridge: &mut TestBridge, id: &MailboxId, key: &SigningKey) -> SignedChallenge {
+pub fn sign_challenge(bridge: &mut TestBridge, id: &MailboxId, key: &SigningKey, action: Action) -> SignedChallenge {
     let challenge = bridge.challenge(id).unwrap();
     let nonce: Nonce = challenge.nonce.parse().unwrap();
-    let signature = key.sign(&challenge_message(id, &nonce)).to_bytes();
+    let signature = key.sign(&challenge_message(action, id, &nonce)).to_bytes();
     SignedChallenge { nonce, signature }
 }
 

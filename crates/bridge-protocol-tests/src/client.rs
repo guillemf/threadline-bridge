@@ -1,7 +1,7 @@
 //! A tiny HTTP client speaking the bridge protocol, plus mailbox helpers.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use bridge_core::{challenge_message, MailboxId, Nonce};
+use bridge_core::{challenge_message, Action, MailboxId, Nonce};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -107,17 +107,17 @@ impl Client {
     }
 
     /// Fetches a nonce and signs it with `key`; returns the `(nonce, signature)` headers.
-    pub fn sign_for(&self, mailbox_id: &str, key: &SigningKey) -> (String, String) {
+    pub fn sign_for(&self, mailbox_id: &str, key: &SigningKey, action: Action) -> (String, String) {
         let nonce = self.challenge(mailbox_id).json["nonce"]
             .as_str()
             .expect("nonce")
             .to_owned();
-        (nonce.clone(), sign(mailbox_id, &nonce, key))
+        (nonce.clone(), sign(action, mailbox_id, &nonce, key))
     }
 
     /// A signed request: fetches a fresh nonce, signs it with `key`, sends.
-    pub fn signed(&self, method: &str, path: &str, mailbox_id: &str, key: &SigningKey) -> Reply {
-        let (nonce, signature) = self.sign_for(mailbox_id, key);
+    pub fn signed(&self, method: &str, path: &str, mailbox_id: &str, key: &SigningKey, action: Action) -> Reply {
+        let (nonce, signature) = self.sign_for(mailbox_id, key, action);
         self.send_with_proof(method, path, &nonce, &signature)
     }
 
@@ -138,6 +138,7 @@ impl Client {
             &format!("/v1/mailboxes/{}/envelopes", mailbox.id),
             &mailbox.id,
             &mailbox.key,
+            Action::Read,
         );
         assert_eq!(reply.status, 200, "{:?}", reply.json);
         reply.json["envelopes"]
@@ -149,12 +150,12 @@ impl Client {
     }
 }
 
-/// Signs `label ‖ mailbox id ‖ nonce` the way a real client does.
+/// Signs `label ‖ action ‖ mailbox id ‖ nonce` the way a real client does.
 #[must_use]
-pub fn sign(mailbox_id: &str, nonce: &str, key: &SigningKey) -> String {
+pub fn sign(action: Action, mailbox_id: &str, nonce: &str, key: &SigningKey) -> String {
     let id: MailboxId = mailbox_id.parse().expect("id");
     let nonce: Nonce = nonce.parse().expect("nonce");
-    hex::encode(key.sign(&challenge_message(&id, &nonce)).to_bytes())
+    hex::encode(key.sign(&challenge_message(action, &id, &nonce)).to_bytes())
 }
 
 impl TestMailbox {

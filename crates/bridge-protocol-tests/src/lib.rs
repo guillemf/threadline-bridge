@@ -45,7 +45,9 @@ macro_rules! protocol_suite {
             an_envelope_that_is_not_a_bucket_size_is_refused,
             a_duplicate_mailbox_id_is_refused,
             a_mailbox_stops_accepting_at_its_envelope_quota,
-            a_mailbox_is_deleted_by_its_key
+            a_mailbox_is_deleted_by_its_key,
+            a_signature_for_reading_cannot_delete_the_mailbox,
+            a_signature_for_reading_cannot_acknowledge
         );
     };
     (@tests $make:expr; $($name:ident),+) => {

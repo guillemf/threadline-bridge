@@ -1,6 +1,8 @@
 //! The scenarios. Each takes a fresh harness and panics on the first deviation.
 
 use crate::client::{sign, TestMailbox};
+use bridge_core::Action;
+
 use crate::{Client, Harness};
 
 const KIB: usize = 1024;
@@ -20,7 +22,12 @@ pub fn an_envelope_is_deleted_after_acknowledgement(harness: &impl Harness) {
     let sent = bridge.deliver(&mailbox, KIB);
     assert_eq!(bridge.list_ids(&mailbox), vec![sent]);
     let path = format!("{}/{sent}", envelopes_path(&mailbox));
-    assert_eq!(bridge.signed("DELETE", &path, &mailbox.id, &mailbox.key).status, 204);
+    assert_eq!(
+        bridge
+            .signed("DELETE", &path, &mailbox.id, &mailbox.key, Action::Acknowledge)
+            .status,
+        204
+    );
     assert!(bridge.list_ids(&mailbox).is_empty());
 }
 
@@ -46,22 +53,27 @@ pub fn only_the_mailbox_key_can_read(harness: &impl Harness) {
     let path = envelopes_path(&mailbox);
     assert_eq!(bridge.send("GET", &path, &[], vec![]).status, 401);
     let stranger = TestMailbox::random();
-    assert_eq!(bridge.signed("GET", &path, &mailbox.id, &stranger.key).status, 401);
-    let (nonce, signature) = bridge.sign_for(&mailbox.id, &mailbox.key);
+    assert_eq!(
+        bridge
+            .signed("GET", &path, &mailbox.id, &stranger.key, Action::Read)
+            .status,
+        401
+    );
+    let (nonce, signature) = bridge.sign_for(&mailbox.id, &mailbox.key, Action::Read);
     assert_eq!(bridge.send_with_proof("GET", &path, &nonce, &signature).status, 200);
     assert_eq!(
         bridge.send_with_proof("GET", &path, &nonce, &signature).status,
         401,
         "reused nonce"
     );
-    let (nonce, signature) = bridge.sign_for(&mailbox.id, &mailbox.key);
+    let (nonce, signature) = bridge.sign_for(&mailbox.id, &mailbox.key, Action::Read);
     harness.advance_clock(harness.limits().challenge_ttl_secs + 1);
     assert_eq!(
         bridge.send_with_proof("GET", &path, &nonce, &signature).status,
         401,
         "expired nonce"
     );
-    let forged = sign(&mailbox.id, &nonce, &stranger.key);
+    let forged = sign(Action::Read, &mailbox.id, &nonce, &stranger.key);
     assert_eq!(bridge.send_with_proof("GET", &path, &nonce, &forged).status, 401);
 }
 
@@ -74,7 +86,13 @@ pub fn a_full_group_can_still_rotate(harness: &impl Harness) {
         bridge.deliver(mailbox, 4 * KIB);
     }
     for old in &mailboxes[..5] {
-        let reply = bridge.signed("DELETE", &format!("/v1/mailboxes/{}", old.id), &old.id, &old.key);
+        let reply = bridge.signed(
+            "DELETE",
+            &format!("/v1/mailboxes/{}", old.id),
+            &old.id,
+            &old.key,
+            Action::DeleteMailbox,
+        );
         assert_eq!(reply.status, 204);
     }
     assert_eq!(bridge.list_ids(&mailboxes[9]).len(), 1);
@@ -183,10 +201,50 @@ pub fn a_mailbox_is_deleted_by_its_key(harness: &impl Harness) {
     let path = format!("/v1/mailboxes/{}", mailbox.id);
     assert_eq!(
         bridge
-            .signed("DELETE", &path, &mailbox.id, &TestMailbox::random().key)
+            .signed(
+                "DELETE",
+                &path,
+                &mailbox.id,
+                &TestMailbox::random().key,
+                Action::DeleteMailbox
+            )
             .status,
         401
     );
-    assert_eq!(bridge.signed("DELETE", &path, &mailbox.id, &mailbox.key).status, 204);
+    assert_eq!(
+        bridge
+            .signed("DELETE", &path, &mailbox.id, &mailbox.key, Action::DeleteMailbox)
+            .status,
+        204
+    );
     assert_eq!(bridge.challenge(&mailbox.id).status, 404);
+}
+
+/// A signature made for reading cannot delete the mailbox.
+pub fn a_signature_for_reading_cannot_delete_the_mailbox(harness: &impl Harness) {
+    let bridge = client(harness);
+    let mailbox = bridge.open(&harness.access_key());
+    let path = format!("/v1/mailboxes/{}", mailbox.id);
+    assert_eq!(
+        bridge
+            .signed("DELETE", &path, &mailbox.id, &mailbox.key, Action::Read)
+            .status,
+        401
+    );
+    assert_eq!(bridge.challenge(&mailbox.id).status, 200, "the mailbox is still there");
+}
+
+/// A signature made for reading cannot acknowledge an envelope.
+pub fn a_signature_for_reading_cannot_acknowledge(harness: &impl Harness) {
+    let bridge = client(harness);
+    let mailbox = bridge.open(&harness.access_key());
+    let sent = bridge.deliver(&mailbox, KIB);
+    let path = format!("{}/{sent}", envelopes_path(&mailbox));
+    assert_eq!(
+        bridge
+            .signed("DELETE", &path, &mailbox.id, &mailbox.key, Action::Read)
+            .status,
+        401
+    );
+    assert_eq!(bridge.list_ids(&mailbox), vec![sent]);
 }

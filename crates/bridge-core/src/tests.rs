@@ -10,7 +10,7 @@ fn post_one(bridge: &mut TestBridge, id: &MailboxId, size: usize) -> EnvelopeId 
 }
 
 fn read_ids(bridge: &mut TestBridge, id: &MailboxId, key: &ed25519_dalek::SigningKey) -> Vec<EnvelopeId> {
-    let proof = sign_challenge(bridge, id, key);
+    let proof = sign_challenge(bridge, id, key, Action::Read);
     bridge
         .list(id, &proof, 0, None)
         .unwrap()
@@ -26,7 +26,7 @@ fn an_envelope_is_deleted_after_acknowledgement() {
     let (id, key) = open_mailbox(&mut bridge);
     let sent = post_one(&mut bridge, &id, KIB);
     assert_eq!(read_ids(&mut bridge, &id, &key), vec![sent]);
-    let proof = sign_challenge(&mut bridge, &id, &key);
+    let proof = sign_challenge(&mut bridge, &id, &key, Action::Acknowledge);
     bridge.acknowledge(&id, sent, &proof).unwrap();
     assert!(read_ids(&mut bridge, &id, &key).is_empty());
 }
@@ -63,7 +63,7 @@ fn reading_without_a_signature_is_refused() {
 fn reading_with_the_wrong_key_is_refused() {
     let (mut bridge, _) = bridge_with(Limits::default());
     let (id, _) = open_mailbox(&mut bridge);
-    let proof = sign_challenge(&mut bridge, &id, &new_signing_key());
+    let proof = sign_challenge(&mut bridge, &id, &new_signing_key(), Action::Read);
     assert_eq!(bridge.list(&id, &proof, 0, None), Err(BridgeError::ChallengeRejected));
 }
 
@@ -73,7 +73,7 @@ fn a_signature_for_another_mailbox_is_refused() {
     let (first, key) = open_mailbox(&mut bridge);
     let (second, _) = open_mailbox(&mut bridge);
     let nonce: Nonce = bridge.challenge(&second).unwrap().nonce.parse().unwrap();
-    let signature = key.sign(&challenge_message(&first, &nonce)).to_bytes();
+    let signature = key.sign(&challenge_message(Action::Read, &first, &nonce)).to_bytes();
     let proof = SignedChallenge { nonce, signature };
     assert_eq!(
         bridge.list(&second, &proof, 0, None),
@@ -85,7 +85,7 @@ fn a_signature_for_another_mailbox_is_refused() {
 fn a_reused_nonce_is_refused() {
     let (mut bridge, _) = bridge_with(Limits::default());
     let (id, key) = open_mailbox(&mut bridge);
-    let proof = sign_challenge(&mut bridge, &id, &key);
+    let proof = sign_challenge(&mut bridge, &id, &key, Action::Read);
     bridge.list(&id, &proof, 0, None).unwrap();
     assert_eq!(bridge.list(&id, &proof, 0, None), Err(BridgeError::ChallengeRejected));
 }
@@ -94,7 +94,7 @@ fn a_reused_nonce_is_refused() {
 fn an_expired_nonce_is_refused() {
     let (mut bridge, clock) = bridge_with(Limits::default());
     let (id, key) = open_mailbox(&mut bridge);
-    let proof = sign_challenge(&mut bridge, &id, &key);
+    let proof = sign_challenge(&mut bridge, &id, &key, Action::Read);
     clock.0.set(Limits::default().challenge_ttl_secs + 1);
     assert_eq!(bridge.list(&id, &proof, 0, None), Err(BridgeError::ChallengeRejected));
 }
@@ -104,7 +104,7 @@ fn a_nonce_the_bridge_never_issued_is_refused() {
     let (mut bridge, _) = bridge_with(Limits::default());
     let (id, key) = open_mailbox(&mut bridge);
     let nonce = Nonce([9; 32]);
-    let signature = key.sign(&challenge_message(&id, &nonce)).to_bytes();
+    let signature = key.sign(&challenge_message(Action::Read, &id, &nonce)).to_bytes();
     assert_eq!(
         bridge.list(&id, &SignedChallenge { nonce, signature }, 0, None),
         Err(BridgeError::ChallengeRejected)
@@ -277,9 +277,9 @@ fn a_mailbox_is_deleted_by_its_key() {
     let (mut bridge, _) = bridge_with(Limits::default());
     let (id, key) = open_mailbox(&mut bridge);
     post_one(&mut bridge, &id, KIB);
-    let wrong = sign_challenge(&mut bridge, &id, &new_signing_key());
+    let wrong = sign_challenge(&mut bridge, &id, &new_signing_key(), Action::Read);
     assert_eq!(bridge.delete_mailbox(&id, &wrong), Err(BridgeError::ChallengeRejected));
-    let proof = sign_challenge(&mut bridge, &id, &key);
+    let proof = sign_challenge(&mut bridge, &id, &key, Action::DeleteMailbox);
     bridge.delete_mailbox(&id, &proof).unwrap();
     assert_eq!(bridge.challenge(&id), Err(BridgeError::MailboxNotFound));
 }
@@ -294,7 +294,7 @@ fn a_full_group_can_still_rotate() {
         post_one(&mut bridge, id, 4 * KIB);
     }
     for (id, key) in mailboxes.iter().take(5) {
-        let proof = sign_challenge(&mut bridge, id, key);
+        let proof = sign_challenge(&mut bridge, id, key, Action::DeleteMailbox);
         bridge.delete_mailbox(id, &proof).unwrap();
     }
     assert_eq!(read_ids(&mut bridge, &mailboxes[5].0, &mailboxes[5].1).len(), 1);
@@ -306,7 +306,7 @@ fn acknowledging_an_envelope_twice_is_harmless() {
     let (id, key) = open_mailbox(&mut bridge);
     let sent = post_one(&mut bridge, &id, KIB);
     for _ in 0..2 {
-        let proof = sign_challenge(&mut bridge, &id, &key);
+        let proof = sign_challenge(&mut bridge, &id, &key, Action::Acknowledge);
         bridge.acknowledge(&id, sent, &proof).unwrap();
     }
 }
@@ -340,7 +340,7 @@ fn listing_resumes_after_the_cursor() {
     let (id, key) = open_mailbox(&mut bridge);
     let first = post_one(&mut bridge, &id, KIB);
     let second = post_one(&mut bridge, &id, KIB);
-    let proof = sign_challenge(&mut bridge, &id, &key);
+    let proof = sign_challenge(&mut bridge, &id, &key, Action::Read);
     let ids: Vec<_> = bridge
         .list(&id, &proof, first, None)
         .unwrap()
@@ -349,4 +349,29 @@ fn listing_resumes_after_the_cursor() {
         .map(|e| e.id)
         .collect();
     assert_eq!(ids, vec![second]);
+}
+
+#[test]
+fn a_signature_for_reading_cannot_delete_the_mailbox() {
+    let (mut bridge, _) = bridge_with(Limits::default());
+    let (id, key) = open_mailbox(&mut bridge);
+    let read_proof = sign_challenge(&mut bridge, &id, &key, Action::Read);
+    assert_eq!(
+        bridge.delete_mailbox(&id, &read_proof),
+        Err(BridgeError::ChallengeRejected)
+    );
+    assert!(bridge.challenge(&id).is_ok(), "the mailbox is still there");
+}
+
+#[test]
+fn a_signature_for_reading_cannot_acknowledge() {
+    let (mut bridge, _) = bridge_with(Limits::default());
+    let (id, key) = open_mailbox(&mut bridge);
+    let sent = post_one(&mut bridge, &id, KIB);
+    let read_proof = sign_challenge(&mut bridge, &id, &key, Action::Read);
+    assert_eq!(
+        bridge.acknowledge(&id, sent, &read_proof),
+        Err(BridgeError::ChallengeRejected)
+    );
+    assert_eq!(read_ids(&mut bridge, &id, &key), vec![sent]);
 }
