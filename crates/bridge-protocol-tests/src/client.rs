@@ -131,6 +131,18 @@ impl Client {
         )
     }
 
+    /// Renews a mailbox: a fresh `action` proof signed by `key`, plus the bearer credential.
+    pub fn renew(&self, mailbox: &TestMailbox, bearer: Option<&str>, key: &SigningKey, action: Action) -> Reply {
+        let (nonce, signature) = self.sign_for(&mailbox.id, key, action);
+        let auth = bearer.map(|credential| format!("Bearer {credential}"));
+        let mut headers = vec![
+            ("x-bridge-nonce", nonce.as_str()),
+            ("x-bridge-signature", signature.as_str()),
+        ];
+        headers.extend(auth.iter().map(|value| ("authorization", value.as_str())));
+        self.send("POST", &format!("/v1/mailboxes/{}/renew", mailbox.id), &headers, vec![])
+    }
+
     /// Lists envelope ids with a fresh proof; asserts success.
     pub fn list_ids(&self, mailbox: &TestMailbox) -> Vec<u64> {
         let reply = self.signed(

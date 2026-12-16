@@ -9,10 +9,19 @@ pub struct Limits {
     pub max_envelopes_per_mailbox: u64,
     /// Bytes one mailbox may hold unacknowledged.
     pub max_bytes_per_mailbox: u64,
-    /// Mailboxes the bridge may hold in total.
-    pub max_mailboxes: u64,
-    /// Bytes the bridge may hold in total.
-    pub max_total_bytes: u64,
+    /// Mailboxes the bridge may hold in total; `None` for no global cap (the hosted bridge,
+    /// where tokens bound the total).
+    pub max_mailboxes: Option<u64>,
+    /// Bytes the bridge may hold in total; `None` for no global cap.
+    pub max_total_bytes: Option<u64>,
+    /// Seconds after its last renewal that a mailbox still accepts posts; `None` turns the
+    /// window off (self-host). Reads, acks and deletes are never affected.
+    pub posting_window_secs: Option<Timestamp>,
+    /// Envelopes one mailbox may receive per UTC day.
+    pub max_posts_per_day: u64,
+    /// Requests of any kind one mailbox may receive per minute. Counted per mailbox, never
+    /// per client address.
+    pub max_requests_per_minute: u64,
     /// Seconds an unacknowledged envelope lives.
     pub envelope_ttl_secs: Timestamp,
     /// Seconds a challenge nonce stays valid.
@@ -29,8 +38,11 @@ impl Default for Limits {
         Self {
             max_envelopes_per_mailbox: 500,
             max_bytes_per_mailbox: 5 * 1024 * 1024,
-            max_mailboxes: 10_000,
-            max_total_bytes: 1024 * 1024 * 1024,
+            max_mailboxes: Some(10_000),
+            max_total_bytes: Some(1024 * 1024 * 1024),
+            posting_window_secs: None,
+            max_posts_per_day: 500,
+            max_requests_per_minute: 60,
             envelope_ttl_secs: 14 * 24 * 60 * 60,
             challenge_ttl_secs: 60,
             max_pending_challenges: 16,

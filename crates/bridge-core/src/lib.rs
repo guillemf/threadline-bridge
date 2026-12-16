@@ -12,7 +12,7 @@ mod types;
 pub use bridge::Bridge;
 pub use error::{BridgeError, StoreError};
 pub use limits::Limits;
-pub use ports::{Clock, Entropy, MailboxKeys, MailboxRecord, MailboxStore, Totals, WriteAuthority};
+pub use ports::{Clock, Entropy, MailboxKeys, MailboxRecord, MailboxStore, Totals, UsageKind, WriteAuthority};
 pub use types::*;
 
 #[cfg(test)]

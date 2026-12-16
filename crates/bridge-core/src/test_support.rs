@@ -1,7 +1,7 @@
 //! Hand-written fakes for the ports.
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -35,7 +35,7 @@ impl Entropy for CountingEntropy {
 pub struct FixedKey(pub &'static str);
 
 impl WriteAuthority for FixedKey {
-    fn authorise(&self, credential: Option<&str>) -> Result<(), BridgeError> {
+    fn authorise(&mut self, credential: Option<&str>, _now: Timestamp) -> Result<(), BridgeError> {
         if credential == Some(self.0) {
             Ok(())
         } else {
@@ -44,9 +44,23 @@ impl WriteAuthority for FixedKey {
     }
 }
 
+/// Accepts any `token-*` credential once; a second presentation is refused.
+#[derive(Default)]
+pub struct SingleUseTokens(BTreeSet<String>);
+
+impl WriteAuthority for SingleUseTokens {
+    fn authorise(&mut self, credential: Option<&str>, _now: Timestamp) -> Result<(), BridgeError> {
+        match credential {
+            Some(token) if token.starts_with("token-") && self.0.insert(token.to_owned()) => Ok(()),
+            _ => Err(BridgeError::NotAuthorised),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct MemoryStore {
-    mailboxes: BTreeMap<MailboxId, MailboxKeys>,
+    mailboxes: BTreeMap<MailboxId, (MailboxKeys, Timestamp)>,
+    usage: BTreeMap<(MailboxId, UsageKind), (u64, u64)>,
     envelopes: BTreeMap<(MailboxId, EnvelopeId), StoredEnvelope>,
     challenges: BTreeMap<(MailboxId, Nonce), Timestamp>,
     next_id: EnvelopeId,
@@ -55,7 +69,8 @@ pub struct MemoryStore {
 impl MailboxStore for MemoryStore {
     fn mailbox(&self, id: &MailboxId) -> Result<Option<MailboxRecord>, StoreError> {
         let held = || self.envelopes.range((*id, 0)..=(*id, u64::MAX)).map(|(_, e)| e);
-        Ok(self.mailboxes.get(id).map(|keys| MailboxRecord {
+        Ok(self.mailboxes.get(id).map(|(keys, renewed_at)| MailboxRecord {
+            renewed_at: *renewed_at,
             verification_key: keys.verification_key,
             delivery_verifier: keys.delivery_verifier,
             envelopes: held().count() as u64,
@@ -69,12 +84,27 @@ impl MailboxStore for MemoryStore {
             bytes,
         })
     }
-    fn create_mailbox(&mut self, id: &MailboxId, keys: &MailboxKeys, _now: Timestamp) -> Result<(), StoreError> {
-        self.mailboxes.insert(*id, *keys);
+    fn create_mailbox(&mut self, id: &MailboxId, keys: &MailboxKeys, now: Timestamp) -> Result<(), StoreError> {
+        self.mailboxes.insert(*id, (*keys, now));
         Ok(())
+    }
+    fn renew_mailbox(&mut self, id: &MailboxId, now: Timestamp) -> Result<(), StoreError> {
+        if let Some((_, renewed_at)) = self.mailboxes.get_mut(id) {
+            *renewed_at = now;
+        }
+        Ok(())
+    }
+    fn bump_usage(&mut self, id: &MailboxId, kind: UsageKind, period: u64) -> Result<u64, StoreError> {
+        let entry = self.usage.entry((*id, kind)).or_insert((period, 0));
+        if entry.0 != period {
+            *entry = (period, 0);
+        }
+        entry.1 += 1;
+        Ok(entry.1)
     }
     fn delete_mailbox(&mut self, id: &MailboxId) -> Result<(), StoreError> {
         self.mailboxes.remove(id);
+        self.usage.retain(|(m, _), _| m != id);
         self.envelopes.retain(|(m, _), _| m != id);
         self.challenges.retain(|(m, _), _| m != id);
         Ok(())

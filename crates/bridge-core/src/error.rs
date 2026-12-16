@@ -34,6 +34,15 @@ pub enum BridgeError {
     /// The bridge as a whole is at its mailbox or byte cap.
     #[error("bridge capacity reached")]
     GlobalCap,
+    /// The mailbox was not renewed within the posting window, so it takes no more posts.
+    #[error("posting window closed")]
+    PostingWindowClosed,
+    /// The mailbox has received its daily allowance of envelopes.
+    #[error("daily post quota reached")]
+    DailyPostQuota,
+    /// The mailbox received too many requests this minute.
+    #[error("rate limited")]
+    RateLimited,
     /// The mailbox already has the maximum number of live challenges.
     #[error("too many pending challenges")]
     TooManyChallenges,
@@ -55,6 +64,9 @@ impl BridgeError {
             Self::EnvelopeSizeInvalid => "envelope_size_invalid",
             Self::MailboxQuota => "mailbox_quota",
             Self::GlobalCap => "global_cap",
+            Self::PostingWindowClosed => "posting_window_closed",
+            Self::DailyPostQuota => "daily_post_quota",
+            Self::RateLimited => "rate_limited",
             Self::TooManyChallenges => "too_many_challenges",
             Self::Storage(_) => "storage",
         }

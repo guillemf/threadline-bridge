@@ -34,6 +34,7 @@ pub fn router(bridge: SharedBridge) -> Router {
         .route("/v1/mailboxes", post(create_mailbox))
         .route("/v1/mailboxes/{id}", delete(delete_mailbox))
         .route("/v1/mailboxes/{id}/challenge", post(challenge))
+        .route("/v1/mailboxes/{id}/renew", post(renew_mailbox))
         .route("/v1/mailboxes/{id}/envelopes", post(post_envelope).get(list_envelopes))
         .route("/v1/mailboxes/{id}/envelopes/{envelope}", delete(acknowledge))
         .layer(DefaultBodyLimit::max(max_body))
@@ -67,10 +68,14 @@ impl IntoResponse for ApiError {
 fn status_of(error: &BridgeError) -> StatusCode {
     match error {
         BridgeError::NotAuthorised | BridgeError::ChallengeRejected => StatusCode::UNAUTHORIZED,
+        BridgeError::PostingWindowClosed => StatusCode::FORBIDDEN,
         BridgeError::MailboxNotFound => StatusCode::NOT_FOUND,
         BridgeError::MailboxExists => StatusCode::CONFLICT,
         BridgeError::InvalidKey | BridgeError::EnvelopeSizeInvalid => StatusCode::BAD_REQUEST,
-        BridgeError::MailboxQuota | BridgeError::TooManyChallenges => StatusCode::TOO_MANY_REQUESTS,
+        BridgeError::MailboxQuota
+        | BridgeError::TooManyChallenges
+        | BridgeError::DailyPostQuota
+        | BridgeError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
         BridgeError::GlobalCap => StatusCode::SERVICE_UNAVAILABLE,
         BridgeError::Storage(_) => StatusCode::INTERNAL_SERVER_ERROR,
     }
@@ -130,6 +135,16 @@ async fn create_mailbox(
     let (id, keys) = (mailbox_id(&request.mailbox_id)?, parse_keys(&request)?);
     run(&bridge, |b| b.create_mailbox(bearer(&headers), &id, &keys))?;
     Ok(StatusCode::CREATED)
+}
+
+async fn renew_mailbox(
+    State(bridge): State<SharedBridge>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<StatusCode, ApiError> {
+    let (id, proof) = (mailbox_id(&id)?, proof(&headers)?);
+    run(&bridge, |b| b.renew_mailbox(bearer(&headers), &id, &proof))?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn post_envelope(
