@@ -27,7 +27,7 @@ fn an_envelope_is_deleted_after_acknowledgement() {
     let sent = post_one(&mut bridge, &id, KIB);
     assert_eq!(read_ids(&mut bridge, &id, &key), vec![sent]);
     let proof = sign_challenge(&mut bridge, &id, &key, Action::Acknowledge);
-    bridge.acknowledge(&id, sent, &proof).unwrap();
+    bridge.acknowledge(&id, &[sent], &proof).unwrap();
     assert_eq!(read_ids(&mut bridge, &id, &key), Vec::<EnvelopeId>::new());
 }
 
@@ -307,7 +307,7 @@ fn acknowledging_an_envelope_twice_is_harmless() {
     let sent = post_one(&mut bridge, &id, KIB);
     for _ in 0..2 {
         let proof = sign_challenge(&mut bridge, &id, &key, Action::Acknowledge);
-        bridge.acknowledge(&id, sent, &proof).unwrap();
+        bridge.acknowledge(&id, &[sent], &proof).unwrap();
     }
 }
 
@@ -370,7 +370,7 @@ fn a_signature_for_reading_cannot_acknowledge() {
     let sent = post_one(&mut bridge, &id, KIB);
     let read_proof = sign_challenge(&mut bridge, &id, &key, Action::Read);
     assert_eq!(
-        bridge.acknowledge(&id, sent, &read_proof),
+        bridge.acknowledge(&id, &[sent], &read_proof),
         Err(BridgeError::ChallengeRejected)
     );
     assert_eq!(read_ids(&mut bridge, &id, &key), vec![sent]);
@@ -514,4 +514,31 @@ fn a_bridge_without_global_caps_keeps_creating_mailboxes() {
     for _ in 0..3 {
         open_mailbox(&mut bridge);
     }
+}
+
+#[test]
+fn one_proof_acknowledges_many_envelopes_and_a_skipped_one_stays_listed() {
+    let (mut bridge, _) = bridge_with(Limits::default());
+    let (id, key) = open_mailbox(&mut bridge);
+    let sent: Vec<_> = (0..4).map(|_| post_one(&mut bridge, &id, KIB)).collect();
+    let proof = sign_challenge(&mut bridge, &id, &key, Action::Acknowledge);
+    bridge
+        .acknowledge(&id, &[sent[0], sent[1], sent[3], 9_999], &proof)
+        .unwrap();
+    assert_eq!(read_ids(&mut bridge, &id, &key), vec![sent[2]]);
+}
+
+#[test]
+fn an_acknowledgement_of_no_ids_or_too_many_is_refused() {
+    let (mut bridge, _) = bridge_with(Limits::default());
+    let (id, key) = open_mailbox(&mut bridge);
+    let proof = sign_challenge(&mut bridge, &id, &key, Action::Acknowledge);
+    assert_eq!(bridge.acknowledge(&id, &[], &proof), Err(BridgeError::AckBatchInvalid));
+    let too_many: Vec<EnvelopeId> = (1..=101).collect();
+    assert_eq!(
+        bridge.acknowledge(&id, &too_many, &proof),
+        Err(BridgeError::AckBatchInvalid)
+    );
+    let hundred: Vec<EnvelopeId> = (1..=100).collect();
+    bridge.acknowledge(&id, &hundred, &proof).unwrap();
 }

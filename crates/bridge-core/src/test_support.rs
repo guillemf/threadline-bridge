@@ -133,8 +133,11 @@ impl MailboxStore for MemoryStore {
             .map(|(_, e)| e.clone())
             .collect())
     }
-    fn delete_envelope(&mut self, id: &MailboxId, envelope: EnvelopeId) -> Result<bool, StoreError> {
-        Ok(self.envelopes.remove(&(*id, envelope)).is_some())
+    fn delete_envelopes(&mut self, id: &MailboxId, envelopes: &[EnvelopeId]) -> Result<(), StoreError> {
+        for envelope in envelopes {
+            self.envelopes.remove(&(*id, *envelope));
+        }
+        Ok(())
     }
     fn delete_envelopes_received_before(&mut self, cutoff: Timestamp) -> Result<u64, StoreError> {
         let before = self.envelopes.len();

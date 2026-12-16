@@ -36,7 +36,7 @@ pub fn router(bridge: SharedBridge) -> Router {
         .route("/v1/mailboxes/{id}/challenge", post(challenge))
         .route("/v1/mailboxes/{id}/renew", post(renew_mailbox))
         .route("/v1/mailboxes/{id}/envelopes", post(post_envelope).get(list_envelopes))
-        .route("/v1/mailboxes/{id}/envelopes/{envelope}", delete(acknowledge))
+        .route("/v1/mailboxes/{id}/ack", post(acknowledge))
         .layer(DefaultBodyLimit::max(max_body))
         .with_state(bridge)
 }
@@ -71,7 +71,9 @@ fn status_of(error: &BridgeError) -> StatusCode {
         BridgeError::PostingWindowClosed => StatusCode::FORBIDDEN,
         BridgeError::MailboxNotFound => StatusCode::NOT_FOUND,
         BridgeError::MailboxExists => StatusCode::CONFLICT,
-        BridgeError::InvalidKey | BridgeError::EnvelopeSizeInvalid => StatusCode::BAD_REQUEST,
+        BridgeError::InvalidKey | BridgeError::EnvelopeSizeInvalid | BridgeError::AckBatchInvalid => {
+            StatusCode::BAD_REQUEST
+        }
         BridgeError::MailboxQuota
         | BridgeError::TooManyChallenges
         | BridgeError::DailyPostQuota
@@ -181,13 +183,19 @@ async fn list_envelopes(
     })?))
 }
 
+#[derive(Deserialize)]
+struct AckBody {
+    ids: Vec<EnvelopeId>,
+}
+
 async fn acknowledge(
     State(bridge): State<SharedBridge>,
-    Path((id, envelope)): Path<(String, EnvelopeId)>,
+    Path(id): Path<String>,
     headers: HeaderMap,
+    Json(body): Json<AckBody>,
 ) -> Result<StatusCode, ApiError> {
     let (id, proof) = (mailbox_id(&id)?, proof(&headers)?);
-    run(&bridge, |b| b.acknowledge(&id, envelope, &proof))?;
+    run(&bridge, |b| b.acknowledge(&id, &body.ids, &proof))?;
     Ok(StatusCode::NO_CONTENT)
 }
 

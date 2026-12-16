@@ -129,11 +129,11 @@ pub trait MailboxStore {
         after: EnvelopeId,
         limit: usize,
     ) -> Result<Vec<StoredEnvelope>, StoreError>;
-    /// Deletes one envelope; `true` if it existed.
+    /// Deletes the given envelopes in one transaction; ids that are already gone are skipped.
     ///
     /// # Errors
     /// [`StoreError`] when the backend fails.
-    fn delete_envelope(&mut self, id: &MailboxId, envelope: EnvelopeId) -> Result<bool, StoreError>;
+    fn delete_envelopes(&mut self, id: &MailboxId, envelopes: &[EnvelopeId]) -> Result<(), StoreError>;
     /// Deletes envelopes received strictly before `cutoff`; returns how many.
     ///
     /// # Errors

@@ -45,7 +45,7 @@ Errors are JSON `{"error": "<code>"}`. Ids and keys are lowercase hex; envelope 
 | `POST /v1/mailboxes/{id}/envelopes` | `Capability` | 201 `{"envelope_id"}` | Raw bytes body (`application/octet-stream`). Missing/wrong capability, or unknown mailbox: 401 (the same answer). Wrong size 400/413. Mailbox or daily quota 429, rate limit 429, window closed 403, bridge byte cap 503 |
 | `POST /v1/mailboxes/{id}/challenge` | none | 200 `{"nonce", "expires_at"}` | Unknown mailbox 404; too many live nonces 429 |
 | `GET /v1/mailboxes/{id}/envelopes?after=<id>&limit=<n>` | signed | 200 `{"envelopes": [{"id","received_at","body"}]}` | Oldest first; at most 100 per page |
-| `DELETE /v1/mailboxes/{id}/envelopes/{envelope}` | signed | 204 | The acknowledgement. Idempotent |
+| `POST /v1/mailboxes/{id}/ack` | signed (action 2) | 204 | JSON `{"ids": [..]}`, 1 to 100 ids under one signature; the rest stay queued. Ids already gone are ignored (idempotent). Empty or over 100: 400 `ack_batch_invalid` |
 | `DELETE /v1/mailboxes/{id}` | signed | 204 | Revocation and drain; removes the envelopes too |
 
 ## Posting window, daily quota, rate limit
@@ -60,6 +60,9 @@ Errors are JSON `{"error": "<code>"}`. Ids and keys are lowercase hex; envelope 
   operation) and refused ones too; more gives **429 `rate_limited`**. Counted per mailbox, never per client address.
 - **Global caps** (`max_mailboxes`, `max_total_bytes`) are optional in the core; `None` skips them. Self-host
   keeps its defaults.
+
+A full 500-envelope mailbox drains in about ten requests: five list pages and five acknowledgements of up to
+100 ids, plus a challenge for each, well inside the 60 requests a minute.
 
 "Signed" means two headers: `X-Bridge-Nonce` (from the challenge) and `X-Bridge-Signature` (hex, 64 bytes).
 A bad or missing signature, or a reused, expired or unknown nonce, gives 401.

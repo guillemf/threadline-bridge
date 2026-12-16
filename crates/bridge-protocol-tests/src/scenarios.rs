@@ -21,14 +21,32 @@ pub fn an_envelope_is_deleted_after_acknowledgement(harness: &impl Harness) {
     let mailbox = bridge.open(&harness.write_credential());
     let sent = bridge.deliver(&mailbox, KIB);
     assert_eq!(bridge.list_ids(&mailbox), vec![sent]);
-    let path = format!("{}/{sent}", envelopes_path(&mailbox));
     assert_eq!(
-        bridge
-            .signed("DELETE", &path, &mailbox.id, &mailbox.key, Action::Acknowledge)
-            .status,
+        bridge.ack(&mailbox, &[sent], &mailbox.key, Action::Acknowledge).status,
         204
     );
     assert_eq!(bridge.list_ids(&mailbox), Vec::<u64>::new());
+}
+
+/// One signed request acknowledges several envelopes; one left out stays readable, an id
+/// that is already gone is harmless, and an empty or oversized list is a 400.
+pub fn a_batch_acknowledgement_leaves_the_skipped_envelope_readable(harness: &impl Harness) {
+    let bridge = client(harness);
+    let mailbox = bridge.open(&harness.write_credential());
+    let sent: Vec<u64> = (0..3).map(|_| bridge.deliver(&mailbox, KIB)).collect();
+    let ack = |ids: &[u64]| bridge.ack(&mailbox, ids, &mailbox.key, Action::Acknowledge);
+    let reply = ack(&[sent[0], sent[2], 999_999]);
+    assert_eq!(reply.status, 204);
+    assert_eq!(bridge.list_ids(&mailbox), vec![sent[1]]);
+    assert_eq!(ack(&[sent[0]]).status, 204, "already gone");
+    let empty = ack(&[]);
+    assert_eq!(
+        (empty.status, empty.json["error"].as_str()),
+        (400, Some("ack_batch_invalid"))
+    );
+    let page = harness.limits().max_list_page as u64;
+    assert_eq!(ack(&(1..=page + 1).collect::<Vec<_>>()).status, 400);
+    assert_eq!(bridge.list_ids(&mailbox), vec![sent[1]]);
 }
 
 /// Gherkin: unacknowledged envelopes expire.
@@ -250,13 +268,7 @@ pub fn a_signature_for_reading_cannot_acknowledge(harness: &impl Harness) {
     let bridge = client(harness);
     let mailbox = bridge.open(&harness.write_credential());
     let sent = bridge.deliver(&mailbox, KIB);
-    let path = format!("{}/{sent}", envelopes_path(&mailbox));
-    assert_eq!(
-        bridge
-            .signed("DELETE", &path, &mailbox.id, &mailbox.key, Action::Read)
-            .status,
-        401
-    );
+    assert_eq!(bridge.ack(&mailbox, &[sent], &mailbox.key, Action::Read).status, 401);
     assert_eq!(bridge.list_ids(&mailbox), vec![sent]);
 }
 

@@ -227,14 +227,17 @@ impl MailboxStore for SqliteStore {
         rows.collect::<Result<_, _>>().map_err(failure)
     }
 
-    fn delete_envelope(&mut self, id: &MailboxId, envelope: EnvelopeId) -> Result<bool, StoreError> {
-        self.connection
-            .execute(
-                "DELETE FROM envelope WHERE mailbox_id = ?1 AND id = ?2",
-                params![&id.0[..], signed(envelope)],
-            )
-            .map(|deleted| deleted > 0)
-            .map_err(failure)
+    fn delete_envelopes(&mut self, id: &MailboxId, envelopes: &[EnvelopeId]) -> Result<(), StoreError> {
+        let transaction = self.connection.transaction().map_err(failure)?;
+        {
+            let mut delete = transaction
+                .prepare("DELETE FROM envelope WHERE mailbox_id = ?1 AND id = ?2")
+                .map_err(failure)?;
+            for envelope in envelopes {
+                delete.execute(params![&id.0[..], signed(*envelope)]).map_err(failure)?;
+            }
+        }
+        transaction.commit().map_err(failure)
     }
 
     fn delete_envelopes_received_before(&mut self, cutoff: Timestamp) -> Result<u64, StoreError> {

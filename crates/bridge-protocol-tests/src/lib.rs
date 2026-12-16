@@ -53,6 +53,7 @@ macro_rules! protocol_suite {
             a_mailbox_is_deleted_by_its_key,
             a_signature_for_reading_cannot_delete_the_mailbox,
             a_signature_for_reading_cannot_acknowledge,
+            a_batch_acknowledgement_leaves_the_skipped_envelope_readable,
             a_reused_write_credential_is_refused,
             renewal_needs_a_valid_challenge_and_credential,
             posts_are_refused_after_the_posting_window_lapses,

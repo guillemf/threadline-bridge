@@ -131,6 +131,18 @@ impl Client {
         )
     }
 
+    /// Acknowledges `ids` in one request, under one fresh `action` proof signed by `key`.
+    pub fn ack(&self, mailbox: &TestMailbox, ids: &[u64], key: &SigningKey, action: Action) -> Reply {
+        let (nonce, signature) = self.sign_for(&mailbox.id, key, action);
+        let headers = [
+            ("x-bridge-nonce", nonce.as_str()),
+            ("x-bridge-signature", signature.as_str()),
+            ("content-type", "application/json"),
+        ];
+        let body = json!({ "ids": ids }).to_string().into_bytes();
+        self.send("POST", &format!("/v1/mailboxes/{}/ack", mailbox.id), &headers, body)
+    }
+
     /// Renews a mailbox: a fresh `action` proof signed by `key`, plus the bearer credential.
     pub fn renew(&self, mailbox: &TestMailbox, bearer: Option<&str>, key: &SigningKey, action: Action) -> Reply {
         let (nonce, signature) = self.sign_for(&mailbox.id, key, action);

@@ -147,20 +147,24 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
         })
     }
 
-    /// Acknowledges (deletes) one envelope. Needs the mailbox's signature.
+    /// Acknowledges (deletes) the named envelopes under one signature, so a receiver can leave
+    /// some queued (for instance one it cannot read yet). Needs the mailbox's signature.
     ///
     /// # Errors
-    /// Challenge rejected, unknown mailbox, or storage failure. Acknowledging an envelope
-    /// that is already gone is not an error: acks are idempotent.
+    /// [`BridgeError::AckBatchInvalid`] for an empty list or more than one list page of ids
+    /// (checked before the nonce is spent); challenge rejected, unknown mailbox, or storage
+    /// failure. An id that is already gone is not an error: acks are idempotent.
     pub fn acknowledge(
         &mut self,
         id: &MailboxId,
-        envelope: EnvelopeId,
+        envelopes: &[EnvelopeId],
         proof: &SignedChallenge,
     ) -> Result<(), BridgeError> {
+        if envelopes.is_empty() || envelopes.len() > self.limits.max_list_page {
+            return Err(BridgeError::AckBatchInvalid);
+        }
         self.verify(Action::Acknowledge, id, proof)?;
-        self.store.delete_envelope(id, envelope)?;
-        Ok(())
+        Ok(self.store.delete_envelopes(id, envelopes)?)
     }
 
     /// Deletes the mailbox and everything in it. Needs the mailbox's signature.

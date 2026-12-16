@@ -28,6 +28,9 @@ pub enum BridgeError {
     /// The envelope is not exactly 1, 4, 16 or 64 KiB.
     #[error("envelope size is not a bucket size")]
     EnvelopeSizeInvalid,
+    /// An acknowledgement must name between one and a page's worth of envelopes.
+    #[error("acknowledgement batch size invalid")]
+    AckBatchInvalid,
     /// The mailbox holds as many envelopes or bytes as its quota allows.
     #[error("mailbox quota reached")]
     MailboxQuota,
@@ -62,6 +65,7 @@ impl BridgeError {
             Self::MailboxExists => "mailbox_exists",
             Self::InvalidKey => "invalid_key",
             Self::EnvelopeSizeInvalid => "envelope_size_invalid",
+            Self::AckBatchInvalid => "ack_batch_invalid",
             Self::MailboxQuota => "mailbox_quota",
             Self::GlobalCap => "global_cap",
             Self::PostingWindowClosed => "posting_window_closed",
