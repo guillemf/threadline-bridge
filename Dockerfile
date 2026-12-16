@@ -7,8 +7,9 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates/bridge-core/Cargo.toml crates/bridge-core/
 COPY crates/bridge-selfhost/Cargo.toml crates/bridge-selfhost/
 COPY crates/bridge-protocol-tests/Cargo.toml crates/bridge-protocol-tests/
-RUN mkdir -p crates/bridge-core/src crates/bridge-selfhost/src crates/bridge-protocol-tests/src \
- && touch crates/bridge-core/src/lib.rs crates/bridge-protocol-tests/src/lib.rs crates/bridge-selfhost/src/lib.rs \
+COPY crates/bridge-tokens/Cargo.toml crates/bridge-tokens/
+RUN mkdir -p crates/bridge-core/src crates/bridge-selfhost/src crates/bridge-protocol-tests/src crates/bridge-tokens/src \
+ && touch crates/bridge-core/src/lib.rs crates/bridge-protocol-tests/src/lib.rs crates/bridge-tokens/src/lib.rs crates/bridge-selfhost/src/lib.rs \
  && echo 'fn main() {}' > crates/bridge-selfhost/src/main.rs \
  && cargo build --release --locked -p bridge-selfhost --bins
 
