@@ -22,6 +22,32 @@ jobs:
       - run: cargo test --workspace
       - uses: EmbarkStudios/cargo-deny-action@v2
 
+  # The hosted bridge, entirely local: the Worker runs under `wrangler dev` (workerd) and the
+  # shared protocol suite runs against it over HTTP. No Cloudflare account, token or deploy.
+  cloudflare:
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/bridge-cloudflare/package-lock.json
+      # Pinned to the `worker` crate's version; it also fetches wasm-bindgen and wasm-opt itself.
+      - run: cargo install worker-build --version 0.9.0 --locked
+      - run: cargo clippy --target wasm32-unknown-unknown -p bridge-cloudflare -- -D warnings
+      - run: cargo clippy --target wasm32-unknown-unknown -p bridge-cloudflare --features dev -- -D warnings
+      # Release build has no dev surface; dev keys; `npm ci` of the pinned wrangler; `wrangler dev`
+      # in the background until /health answers; the suite; the server is stopped on exit.
+      - run: scripts/cf-check.sh
+
   docker:
     runs-on: ubuntu-latest
     steps:

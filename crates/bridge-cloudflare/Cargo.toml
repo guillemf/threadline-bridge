@@ -1,0 +1,34 @@
+[package]
+name = "bridge-cloudflare"
+description = "Hosted Threadline bridge: a Cloudflare Worker with Durable Objects over bridge-core, plus the token issuer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+# The Worker is a wasm cdylib. On the host only the pure modules (routing, status mapping)
+# compile, and they are unit-tested; everything that touches `worker` is wasm32-only, so
+# `cargo build/clippy/test --workspace` stays host-only and cheap.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Test surface: a movable clock, a manual expiry pass and a token mint. Never enabled in production.
+dev = []
+
+[lints]
+workspace = true
+
+[dependencies]
+bridge-core = { version = "0.1.0", path = "../bridge-core" }
+bridge-tokens = { version = "0.1.0", path = "../bridge-tokens" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+base64 = "0.23.1"
+getrandom = { version = "0.4.4", features = ["wasm_js"] }
+hex = "0.4.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.0"
+worker = "0.9.0"

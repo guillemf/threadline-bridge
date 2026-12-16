@@ -37,10 +37,26 @@ pub trait Harness {
 }
 
 /// Declares one `#[test]` per scenario, each building a fresh harness with `$make`.
+///
+/// `protocol_suite!(optional $make)` takes a `$make` that returns `Option<harness>`: a test whose
+/// harness is `None` (the adapter needs a running server that is not configured) prints why and
+/// passes without running.
 #[macro_export]
 macro_rules! protocol_suite {
     ($make:expr) => {
-        $crate::protocol_suite!(@tests $make;
+        $crate::scenario_names!(run_scenarios($make));
+    };
+    (optional $make:expr) => {
+        $crate::scenario_names!(run_optional_scenarios($make));
+    };
+}
+
+/// The scenario list, written once and handed to another macro.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! scenario_names {
+    ($callback:ident($($args:tt)*)) => {
+        $crate::$callback!($($args)*;
             an_envelope_is_deleted_after_acknowledgement,
             unacknowledged_envelopes_expire,
             only_the_mailbox_key_can_read,
@@ -61,7 +77,25 @@ macro_rules! protocol_suite {
             a_mailbox_is_rate_limited_per_minute
         );
     };
-    (@tests $make:expr; $($name:ident),+) => {
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! run_scenarios {
+    ($make:expr; $($name:ident),+) => {
         $( #[test] fn $name() { $crate::scenarios::$name(&$make); } )+
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! run_optional_scenarios {
+    ($make:expr; $($name:ident),+) => {
+        $( #[test] fn $name() {
+            match $make {
+                Some(harness) => $crate::scenarios::$name(&harness),
+                None => eprintln!("skipped {}: the adapter's server is not configured", stringify!($name)),
+            }
+        } )+
     };
 }

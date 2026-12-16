@@ -8,6 +8,7 @@ learns which devices belong together, and never reads client IP addresses.
 
 - `bridge-core`: protocol types, mailbox rules, quotas and expiry. No I/O.
 - Self-host adapter: a single binary (axum + SQLite) in a distroless container.
+- Hosted adapter: a Cloudflare Worker with Durable Objects, plus the issuer of single-use write tokens.
 
 Design: Threadline ADR-0050 (encrypted sync bridge for Pro).
 
@@ -17,6 +18,11 @@ Design: Threadline ADR-0050 (encrypted sync bridge for Pro).
   Adapters supply storage (`MailboxStore`), time (`Clock`), randomness (`Entropy`) and creation
   authorisation (`WriteAuthority`). The bridge has no notion of sync groups.
 - `bridge-selfhost`: the self-host binary (axum + SQLite, WAL).
+- `bridge-tokens`: the blind-RSA write tokens of the hosted bridge: wire format, monthly keys, validity,
+  issuance policy, client blinding. No I/O. See [docs/tokens.md](docs/tokens.md).
+- `bridge-cloudflare`: the hosted bridge, a Worker (wasm) with Durable Objects. See "Hosted bridge" below.
+- `bridge-cloudflare-tests`: the protocol suite and Cloudflare-specific scenarios over HTTP, against a
+  running `wrangler dev`; they skip with a message when `BRIDGE_CF_URL` is unset.
 - `bridge-protocol-tests`: the shared protocol suite. An adapter implements `Harness` and calls
   `protocol_suite!(...)`; every scenario then runs over real HTTP. The Cloudflare adapter runs the same suite.
 
@@ -47,6 +53,10 @@ Errors are JSON `{"error": "<code>"}`. Ids and keys are lowercase hex; envelope 
 | `GET /v1/mailboxes/{id}/envelopes?after=<id>&limit=<n>` | signed | 200 `{"envelopes": [{"id","received_at","body"}]}` | Oldest first; at most 100 per page |
 | `POST /v1/mailboxes/{id}/ack` | signed (action 2) | 204 | JSON `{"ids": [..]}`, 1 to 100 ids under one signature; the rest stay queued. Ids already gone are ignored (idempotent). Empty or over 100: 400 `ack_batch_invalid` |
 | `DELETE /v1/mailboxes/{id}` | signed | 204 | Revocation and drain; removes the envelopes too |
+| `POST /v1/tokens` | licence key (hosted only) | 200 `{"month","signatures"}` | Blind-signs a draw of write tokens; see "Issuer" and [docs/tokens.md](docs/tokens.md) |
+| `GET /v1/tokens/keys` | none (hosted only) | 200 `{"keys": [{"month","public_key"}]}` | The configured monthly public keys, for tooling |
+
+On the hosted bridge the `Bearer` credential of `POST /v1/mailboxes` and `/renew` is a single-use token.
 
 ## Posting window, daily quota, rate limit
 
@@ -67,7 +77,85 @@ A full 500-envelope mailbox drains in about ten requests: five list pages and fi
 "Signed" means two headers: `X-Bridge-Nonce` (from the challenge) and `X-Bridge-Signature` (hex, 64 bytes).
 A bad or missing signature, or a reused, expired or unknown nonce, gives 401.
 
-## Configuration
+## Hosted bridge (Cloudflare)
+
+Same routes, errors and rules as above, run by `bridge-core` inside Durable Objects. Nothing is deployed:
+the production deploy, host and Polar organisation id are Threadline **#515**. Everything here runs locally
+under `wrangler dev` (workerd), with no Cloudflare account or token.
+
+- **One Durable Object per mailbox** (SQLite-backed, named by the mailbox id) implements `MailboxStore` over
+  `storage.sql()`; the synchronous SQL fits the core's synchronous ports. A request for an id nobody created
+  answers like an unknown mailbox and writes nothing.
+- **Limits** are `Limits::hosted()`: posts accepted for 48 hours after the last renewal, no global caps (tokens
+  bound the total), everything else the core's defaults.
+- **Expiry** is a per-object alarm. It drops envelopes past the 14-day TTL and, once a mailbox can hold nothing
+  and take nothing (48 hours of window plus 14 days after its last renewal), deletes the object's whole storage.
+- **Time** is the Workers clock in seconds, one value per request. **Entropy** is `crypto.getRandomValues`.
+- **Jurisdiction:** objects are created with `namespace.jurisdiction("eu")` when the `DO_JURISDICTION` variable is
+  set (production `wrangler.toml`: `eu`). workerd does not implement jurisdictions, so `wrangler.dev.toml` leaves it
+  empty; the production setting is untested until #515.
+
+### Tokens and renewal
+
+Creating a mailbox costs one token, and renewing costs one more (about once a day, with a signed action-4
+challenge). Format, validity and the issuer are in [docs/tokens.md](docs/tokens.md).
+
+**Redemption ordering.** The core's `WriteAuthority` is synchronous, but spending a token is a call to another
+Durable Object. So the mailbox object does not spend inside the core: it runs the core in two halves around an
+await, and the core hands it the seam (`Bridge::check_creatable`, `verify_renewal_proof`, `renew_after_proof`).
+
+1. *Create:* check the token's month, validity and signature (synchronous); `check_creatable` (valid key, id free);
+   **spend the token** in the spent-token object for `(month, SHA-256(token) mod 16)`; `create_mailbox`.
+2. *Renew:* `verify_renewal_proof` (consumes the nonce, checks the action-4 signature); check the token; **spend
+   it**; `renew_after_proof`.
+
+A token is therefore spent only after every check that does not need it has passed: **a bad signed challenge never
+burns a token**, and neither does a create that would be refused (bad key, id taken). It is spent at most once across
+all mailboxes, because the spent-token object inserts atomically. The type that lets the core proceed
+(`TokenAuthority::spent`) can only be built from the proof `redeem` returns. Two caveats: a race of two creates for
+one id, or a mailbox deleted during the await, can still spend a token for nothing; and a token spent just before a
+crash is not given back.
+
+### Issuer
+
+`POST /v1/tokens` and `GET /v1/tokens/keys` live in the same Worker. A draw is checked against Polar's keyless
+`POST {POLAR_API_BASE}/v1/customer-portal/license-keys/validate` (`key`, `organization_id`, `activation_id`):
+200 `granted` is accepted, other 4xx and non-granted statuses are refused (401 `licence_invalid`), and 429, 5xx or a
+network failure are 503 `vendor_unavailable`. The draw is then counted against the licence (5 draws, 80 messages per
+draw, 400 tokens per month) in an object named by `SHA-256(licence_key)`, and signed with that month's key. Only the
+current month is issuable. Full table of codes in [docs/tokens.md](docs/tokens.md).
+
+### Configuration
+
+| Name | Kind | Meaning |
+|---|---|---|
+| `ISSUER_KEY_YYYY_MM` | secret | Month's RSA-2048 key, base64 of PKCS#8 DER. Local: `.dev.vars` from `just dev-keys` |
+| `POLAR_API_BASE` | var | Default `https://api.polar.sh` |
+| `POLAR_ORGANIZATION_ID` | var | Polar organisation id (not a secret). Set at deploy time |
+| `DO_JURISDICTION` | var | `eu` in production, empty to turn it off |
+
+`wrangler.toml` turns Cloudflare's observability, logs and sampling off. The code never reads a client address or
+forwarding header (including `CF-Connecting-IP`), never logs request content, and never logs a licence key; its only
+log line is a fixed "request failed with status N". A source-scanning test in `bridge-cloudflare-tests` guards this.
+
+### Local development
+
+```sh
+rustup target add wasm32-unknown-unknown && cargo install worker-build --version 0.9.0 --locked
+just dev-keys                          # throwaway monthly keys into crates/bridge-cloudflare/.dev.vars
+cd crates/bridge-cloudflare && npm ci  # the pinned wrangler (a dev tool, never shipped)
+WRANGLER_SEND_METRICS=false npx wrangler dev --config wrangler.dev.toml
+```
+
+`wrangler.dev.toml` builds with the **`dev` cargo feature**, which adds `/__dev/...` routes: move a shared test clock
+(`POST /__dev/clock/advance?secs=N`, `/__dev/clock/reset`), run the expiry pass (`POST /__dev/expire`), mint a token
+with the dev key (`POST /__dev/token[?month=YYYY-MM]`). The production build never enables it; `just cf-check` proves
+the release wasm contains none of it. The suite plays Polar with a small stub on `127.0.0.1:8791`.
+
+`just cf-check` is the whole local gate: wasm clippy (with and without `dev`), the release-has-no-dev check, then the
+protocol suite and the Cloudflare scenarios against `wrangler dev`. CI runs the same in its `cloudflare` job.
+
+## Configuration (self-host)
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -96,7 +184,9 @@ The image has no shell or `curl`, so it declares no `HEALTHCHECK`; probe `GET /h
 
 ## Development
 
-`just check` runs fmt, clippy (`-D warnings`), tests and `cargo deny check`, as CI does.
+`just check` runs fmt, clippy (`-D warnings`), tests and `cargo deny check`, as CI does. It stays host-only:
+the Worker's wasm-only code compiles to nothing on the host, and the Cloudflare tests skip without a running
+worker. `just cf-check` covers the hosted bridge (see above).
 
 ## Licence
 

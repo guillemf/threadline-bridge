@@ -1,0 +1,94 @@
+{
+  "cases": [
+    {
+      "expect": "ok",
+      "name": "valid at the start of its month",
+      "now": 1796083200,
+      "token": {
+        "message_hex": "5ed0ba86e2f40127aae9e9ade255e120095b8615cfb5c5800118b4ced94528d1",
+        "month": "2026-12",
+        "randomizer_hex": "55bd32ab87fad0fda893328101fea946644c75a14c616fbbcb0159ed74b5a5b1",
+        "shard": 1,
+        "signature_hex": "897dd26259f2f5e26fc86a5ae99b7a4d83d9705a17f48c80918cf5b4afac76971e1d910b158016585f3c4a423fd2ab9b16711d08500673d3a644329b5648eb2a54598526ea68f53bc4c5dc6305d0648572ad6159da830be269c7dd474e13e8937e3329ae313eb08d6208101d68f29e241b06f22eefb1144f6202d6ed57e51fcdf5e7f47367bb262e76eb65a3165a5eccf35d5712e95400d6e577deb723e69b7eeb4b9e5c4a4d93e86b3bd4c648e8a85b2c3c50ce7b53d351d5a5ce51de072defbee39f2ba0ac3b581bfabfec19938b3ffb88567c2c2013e7c2d42b42197b43361cd7883bca6350219bee5b5bfaf95571985785d97e02ff3465b883fe9a1c7ff3",
+        "token": "MjAyNi0xMlW9MquH-tD9qJMygQH-qUZkTHWhTGFvu8sBWe10taWxXtC6huL0ASeq6emt4lXhIAlbhhXPtcWAARi0ztlFKNGJfdJiWfL14m_Ialrpm3pNg9lwWhf0jICRjPW0r6x2lx4dkQsVgBZYXzxKQj_Sq5sWcR0IUAZz06ZEMptWSOsqVFmFJupo9TvExdxjBdBkhXKtYVnagwviacfdR04T6JN-MymuMT6wjWIIEB1o8p4kGwbyLu-xFE9iAtbtV-UfzfXn9HNnuyYudutloxZaXszzXVcS6VQA1uV33rcj5pt-60ueXEpNk-hrO9TGSOioWyw8UM57U9NR1aXOUd4HLe--458roKw7WBv6v-wZk4s_-4hWfCwgE-fC1CtCGXtDNhzXiDvKY1Ahm-5bW_r5VXGYV4XZfgL_NGW4g_6aHH_z",
+        "token_id_hex": "219941a1fa07d6ecb980183b2126779400538322f757926c7f97837e8339ab7b"
+      }
+    },
+    {
+      "expect": "ok",
+      "name": "valid at the end of its grace",
+      "now": 1799020799,
+      "token": {
+        "message_hex": "5ed0ba86e2f40127aae9e9ade255e120095b8615cfb5c5800118b4ced94528d1",
+        "month": "2026-12",
+        "randomizer_hex": "55bd32ab87fad0fda893328101fea946644c75a14c616fbbcb0159ed74b5a5b1",
+        "shard": 1,
+        "signature_hex": "897dd26259f2f5e26fc86a5ae99b7a4d83d9705a17f48c80918cf5b4afac76971e1d910b158016585f3c4a423fd2ab9b16711d08500673d3a644329b5648eb2a54598526ea68f53bc4c5dc6305d0648572ad6159da830be269c7dd474e13e8937e3329ae313eb08d6208101d68f29e241b06f22eefb1144f6202d6ed57e51fcdf5e7f47367bb262e76eb65a3165a5eccf35d5712e95400d6e577deb723e69b7eeb4b9e5c4a4d93e86b3bd4c648e8a85b2c3c50ce7b53d351d5a5ce51de072defbee39f2ba0ac3b581bfabfec19938b3ffb88567c2c2013e7c2d42b42197b43361cd7883bca6350219bee5b5bfaf95571985785d97e02ff3465b883fe9a1c7ff3",
+        "token": "MjAyNi0xMlW9MquH-tD9qJMygQH-qUZkTHWhTGFvu8sBWe10taWxXtC6huL0ASeq6emt4lXhIAlbhhXPtcWAARi0ztlFKNGJfdJiWfL14m_Ialrpm3pNg9lwWhf0jICRjPW0r6x2lx4dkQsVgBZYXzxKQj_Sq5sWcR0IUAZz06ZEMptWSOsqVFmFJupo9TvExdxjBdBkhXKtYVnagwviacfdR04T6JN-MymuMT6wjWIIEB1o8p4kGwbyLu-xFE9iAtbtV-UfzfXn9HNnuyYudutloxZaXszzXVcS6VQA1uV33rcj5pt-60ueXEpNk-hrO9TGSOioWyw8UM57U9NR1aXOUd4HLe--458roKw7WBv6v-wZk4s_-4hWfCwgE-fC1CtCGXtDNhzXiDvKY1Ahm-5bW_r5VXGYV4XZfgL_NGW4g_6aHH_z",
+        "token_id_hex": "219941a1fa07d6ecb980183b2126779400538322f757926c7f97837e8339ab7b"
+      }
+    },
+    {
+      "expect": "expired",
+      "name": "refused before its month",
+      "now": 1796083199,
+      "token": {
+        "message_hex": "5ed0ba86e2f40127aae9e9ade255e120095b8615cfb5c5800118b4ced94528d1",
+        "month": "2026-12",
+        "randomizer_hex": "55bd32ab87fad0fda893328101fea946644c75a14c616fbbcb0159ed74b5a5b1",
+        "shard": 1,
+        "signature_hex": "897dd26259f2f5e26fc86a5ae99b7a4d83d9705a17f48c80918cf5b4afac76971e1d910b158016585f3c4a423fd2ab9b16711d08500673d3a644329b5648eb2a54598526ea68f53bc4c5dc6305d0648572ad6159da830be269c7dd474e13e8937e3329ae313eb08d6208101d68f29e241b06f22eefb1144f6202d6ed57e51fcdf5e7f47367bb262e76eb65a3165a5eccf35d5712e95400d6e577deb723e69b7eeb4b9e5c4a4d93e86b3bd4c648e8a85b2c3c50ce7b53d351d5a5ce51de072defbee39f2ba0ac3b581bfabfec19938b3ffb88567c2c2013e7c2d42b42197b43361cd7883bca6350219bee5b5bfaf95571985785d97e02ff3465b883fe9a1c7ff3",
+        "token": "MjAyNi0xMlW9MquH-tD9qJMygQH-qUZkTHWhTGFvu8sBWe10taWxXtC6huL0ASeq6emt4lXhIAlbhhXPtcWAARi0ztlFKNGJfdJiWfL14m_Ialrpm3pNg9lwWhf0jICRjPW0r6x2lx4dkQsVgBZYXzxKQj_Sq5sWcR0IUAZz06ZEMptWSOsqVFmFJupo9TvExdxjBdBkhXKtYVnagwviacfdR04T6JN-MymuMT6wjWIIEB1o8p4kGwbyLu-xFE9iAtbtV-UfzfXn9HNnuyYudutloxZaXszzXVcS6VQA1uV33rcj5pt-60ueXEpNk-hrO9TGSOioWyw8UM57U9NR1aXOUd4HLe--458roKw7WBv6v-wZk4s_-4hWfCwgE-fC1CtCGXtDNhzXiDvKY1Ahm-5bW_r5VXGYV4XZfgL_NGW4g_6aHH_z",
+        "token_id_hex": "219941a1fa07d6ecb980183b2126779400538322f757926c7f97837e8339ab7b"
+      }
+    },
+    {
+      "expect": "expired",
+      "name": "refused after its grace",
+      "now": 1799020800,
+      "token": {
+        "message_hex": "5ed0ba86e2f40127aae9e9ade255e120095b8615cfb5c5800118b4ced94528d1",
+        "month": "2026-12",
+        "randomizer_hex": "55bd32ab87fad0fda893328101fea946644c75a14c616fbbcb0159ed74b5a5b1",
+        "shard": 1,
+        "signature_hex": "897dd26259f2f5e26fc86a5ae99b7a4d83d9705a17f48c80918cf5b4afac76971e1d910b158016585f3c4a423fd2ab9b16711d08500673d3a644329b5648eb2a54598526ea68f53bc4c5dc6305d0648572ad6159da830be269c7dd474e13e8937e3329ae313eb08d6208101d68f29e241b06f22eefb1144f6202d6ed57e51fcdf5e7f47367bb262e76eb65a3165a5eccf35d5712e95400d6e577deb723e69b7eeb4b9e5c4a4d93e86b3bd4c648e8a85b2c3c50ce7b53d351d5a5ce51de072defbee39f2ba0ac3b581bfabfec19938b3ffb88567c2c2013e7c2d42b42197b43361cd7883bca6350219bee5b5bfaf95571985785d97e02ff3465b883fe9a1c7ff3",
+        "token": "MjAyNi0xMlW9MquH-tD9qJMygQH-qUZkTHWhTGFvu8sBWe10taWxXtC6huL0ASeq6emt4lXhIAlbhhXPtcWAARi0ztlFKNGJfdJiWfL14m_Ialrpm3pNg9lwWhf0jICRjPW0r6x2lx4dkQsVgBZYXzxKQj_Sq5sWcR0IUAZz06ZEMptWSOsqVFmFJupo9TvExdxjBdBkhXKtYVnagwviacfdR04T6JN-MymuMT6wjWIIEB1o8p4kGwbyLu-xFE9iAtbtV-UfzfXn9HNnuyYudutloxZaXszzXVcS6VQA1uV33rcj5pt-60ueXEpNk-hrO9TGSOioWyw8UM57U9NR1aXOUd4HLe--458roKw7WBv6v-wZk4s_-4hWfCwgE-fC1CtCGXtDNhzXiDvKY1Ahm-5bW_r5VXGYV4XZfgL_NGW4g_6aHH_z",
+        "token_id_hex": "219941a1fa07d6ecb980183b2126779400538322f757926c7f97837e8339ab7b"
+      }
+    },
+    {
+      "expect": "bad_signature",
+      "name": "refused with a flipped signature bit",
+      "now": 1797379200,
+      "token": {
+        "message_hex": "5ed0ba86e2f40127aae9e9ade255e120095b8615cfb5c5800118b4ced94528d1",
+        "month": "2026-12",
+        "randomizer_hex": "55bd32ab87fad0fda893328101fea946644c75a14c616fbbcb0159ed74b5a5b1",
+        "shard": 1,
+        "signature_hex": "887dd26259f2f5e26fc86a5ae99b7a4d83d9705a17f48c80918cf5b4afac76971e1d910b158016585f3c4a423fd2ab9b16711d08500673d3a644329b5648eb2a54598526ea68f53bc4c5dc6305d0648572ad6159da830be269c7dd474e13e8937e3329ae313eb08d6208101d68f29e241b06f22eefb1144f6202d6ed57e51fcdf5e7f47367bb262e76eb65a3165a5eccf35d5712e95400d6e577deb723e69b7eeb4b9e5c4a4d93e86b3bd4c648e8a85b2c3c50ce7b53d351d5a5ce51de072defbee39f2ba0ac3b581bfabfec19938b3ffb88567c2c2013e7c2d42b42197b43361cd7883bca6350219bee5b5bfaf95571985785d97e02ff3465b883fe9a1c7ff3",
+        "token": "MjAyNi0xMlW9MquH-tD9qJMygQH-qUZkTHWhTGFvu8sBWe10taWxXtC6huL0ASeq6emt4lXhIAlbhhXPtcWAARi0ztlFKNGIfdJiWfL14m_Ialrpm3pNg9lwWhf0jICRjPW0r6x2lx4dkQsVgBZYXzxKQj_Sq5sWcR0IUAZz06ZEMptWSOsqVFmFJupo9TvExdxjBdBkhXKtYVnagwviacfdR04T6JN-MymuMT6wjWIIEB1o8p4kGwbyLu-xFE9iAtbtV-UfzfXn9HNnuyYudutloxZaXszzXVcS6VQA1uV33rcj5pt-60ueXEpNk-hrO9TGSOioWyw8UM57U9NR1aXOUd4HLe--458roKw7WBv6v-wZk4s_-4hWfCwgE-fC1CtCGXtDNhzXiDvKY1Ahm-5bW_r5VXGYV4XZfgL_NGW4g_6aHH_z",
+        "token_id_hex": "219941a1fa07d6ecb980183b2126779400538322f757926c7f97837e8339ab7b"
+      }
+    },
+    {
+      "expect": "bad_signature",
+      "name": "refused when labelled with another month",
+      "now": 1797379200,
+      "token": {
+        "message_hex": "71ecd9120bb89e4050468da97bbaf652512ba475f8778263dcb487121d211829",
+        "month": "2027-01",
+        "randomizer_hex": "212e50bdd65ef2984fec517b9ee87ac384182a8c95522d8bbc4a3a2945b46142",
+        "shard": 0,
+        "signature_hex": "74bf2becfc02008686506a14edbfae949f4c65b4c0cf57feb33396e6e6f93bb970f12577a0d7c95f6ec37dcb188e1f94bcfd518f4ba37e25a8d84cfa86f3b1399cae469633ee515150e7c6fc207c06050eac49bf89ee8f2f27e1c857b0558141beadbc9bce624cdf6ea70a65db70ec9363043daf859d8d32eb015b0a30fcbeedcf9f932e8cfba7ee1d579f40bdc5d8b3162950ad158ac484f8a5048550447bb4a7d6ea676592de29bd476ac65f671adc9635462855c2a4e279f445cdebe2f73c60729253cadab8bde1a35e61745b59a19e51fa9d21db7415ca9792b02e4f34f2f63bb5bfc7b59afef5afc154db1428999905cc3bb3396a54912363bf626a09c4",
+        "token": "MjAyNy0wMSEuUL3WXvKYT-xRe57oesOEGCqMlVIti7xKOilFtGFCcezZEgu4nkBQRo2pe7r2UlErpHX4d4Jj3LSHEh0hGCl0vyvs_AIAhoZQahTtv66Un0xltMDPV_6zM5bm5vk7uXDxJXeg18lfbsN9yxiOH5S8_VGPS6N-JajYTPqG87E5nK5GljPuUVFQ58b8IHwGBQ6sSb-J7o8vJ-HIV7BVgUG-rbybzmJM326nCmXbcOyTYwQ9r4WdjTLrAVsKMPy-7c-fky6M-6fuHVefQL3F2LMWKVCtFYrEhPilBIVQRHu0p9bqZ2WS3im9R2rGX2ca3JY1RihVwqTiefRFzevi9zxgcpJTytq4veGjXmF0W1mhnlH6nSHbdBXKl5KwLk808vY7tb_HtZr-9a_BVNsUKJmZBcw7szlqVJEjY79iagnE",
+        "token_id_hex": "109dd5856fd8fbdc21a5f1728a870875977a0daa1215189d8dab2293f22b57a8"
+      }
+    }
+  ],
+  "month": "2026-12",
+  "public_key_spki_b64url": "MIIBUjA9BgkqhkiG9w0BAQowMKANMAsGCWCGSAFlAwQCAqEaMBgGCSqGSIb3DQEBCDALBglghkgBZQMEAgKiAwIBMAOCAQ8AMIIBCgKCAQEA2gHv42vPLW4Lurb2meGWsQkgnnEyy3m6MAM9SVbUaCVytFZ2eiUd61SrCPEg7G8UaaKt9aCdtL4QJRpHRGYhhdwN16ekYSiDEAEbZelFCCHFCp7GE5SG6URHndxePvrhILIimQj8Knk4gbXoNqSDYYYetM2cZl4g-_5AT_iPsOj6_FxvEGw-jo3Jm4WC3IhayXC4e-HBAZZAN4zIT9_XPRXaELaa3JCLOeG4jESscHmSZ0ZrbNky-ISoYyLqpjh8SfExk_6vNx5cl4rMwtm9mVgZzrWyONSKaJgN5EsW7ynAWqRCG13ujiXaWgk1NJKjzSBruxBcqPREHdlUeVj6FwIDAQAB",
+  "secret_key_pkcs8_b64": "MIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQDaAe/ja88tbgu6tvaZ4ZaxCSCecTLLebowAz1JVtRoJXK0VnZ6JR3rVKsI8SDsbxRpoq31oJ20vhAlGkdEZiGF3A3Xp6RhKIMQARtl6UUIIcUKnsYTlIbpREed3F4++uEgsiKZCPwqeTiBteg2pINhhh60zZxmXiD7/kBP+I+w6Pr8XG8QbD6OjcmbhYLciFrJcLh74cEBlkA3jMhP39c9FdoQtprckIs54biMRKxweZJnRmts2TL4hKhjIuqmOHxJ8TGT/q83HlyXiszC2b2ZWBnOtbI41IpomA3kSxbvKcBapEIbXe6OJdpaCTU0kqPNIGu7EFyo9EQd2VR5WPoXAgMBAAECggEBAKn/8rG0IyV499qMzDXo7Rp2VKJZAVQcQy0niYYEGLRx50VrWw4anX8iUhEx/wt//zn0qpSsv+3ufCaCnGpg/eklVQIC7zL4ZWN4iYXp5nPV6ZJDh5BDNQT3wqT979xKxH07i7EsiX8Rchfr4v2hQfYtoQo6f6hv5Ga8uCfkWyCGy/JQYcX7AVZUNdWx6Kqlu9hLeRLRQ1Kt92ucGtgl42FN+lvcgVCpqCN+RRzc7TyERDYwPciJeu22Sx7oEsBHw3yRqtjMKWEKEUaQOnnbTVTnTktB5bDAJcJwyVPG06mDi92ej81zSADPATyLFQLY/4KU0XdKeC7z/lbGN5IpXjkCgYEA+15eV1cAqJ8r70tmgmxK4WaJmjmOKyRAEKlkkva2/3TGawAkWyNsasxi9VlgiI5hRerkL5/hwJiXwsHQfHKD7SbZIZuY1YUwUA6oos7CKgqDkEHWoH7s3EHzQI7e/BMMctDariapA448ZeUoLHzFML1GbuEr9RkFRZpP9BNZKR0CgYEA3gY224kqtW6OMwINcoRvg7myf6xi+Sdz5oB6o5oBlmFRQQAEKM4KP+kOsQeH0DiB+zFY5DL/5SbWndIoGUCpaiRLotDBFrou1m0YKKuxoZzsVeGwEoJoaBU/rjz4nQonYns0Bfo2JT4FqsJzjZrakSek3nBtRWgg+wDi7Q1x/cMCgYEAh2q9VDwQpMarOozaOqTwaiF9O9KJ3n/264L2JZ4308MrKXW4IEkjHR3iqd5ufOKHUM1MBMQTMFiEWW1kTca7f8UP8GUMnurTri1Xd+3+9/sWCV8OqwP1wmrdCwhs5Eu2xxvw0yUMpFe5/gLH879709gD27P+pFnIV0jcjdbmj5kCgYEAvnUAPAUHkQnci98X4APBkXMLr0AWyvrQDoxqJ8ulzvV+eU7lQoe0/SwUgUIffDvtLKkhQuiI4W8Wrd2orjjs23N1Op7u9GsUYLbHAaR/RU7S4b0viEE8BQUtUm9VKYmbTXy4nOQN7Jauz9Pswi1zjw89+97fralsmUUiZQ2imncCgYA5iJh4u+mDtF4injCQ8Bplfy+fF9bEEQV6MyoBj4YGqNgfWI1tsQWcMb9dVyhOYJeiXDolcS335MySwkL67M//jbAxfKY6Se+DXzdzEWMS0YmYfFShqJ5rppJcii2x30cUtiOeYls0x26mMkjxH0Jqdc7hG9W5D+BSyHH2ipbHuw==",
+  "suite": "RSABSSA-SHA384-PSS-Randomized (RFC 9474), RSA-2048",
+  "token_id": "SHA-256(month ascii || randomizer || message); shard = first byte mod 16",
+  "wire": "base64url(no padding) of month(7 ASCII 'YYYY-MM') || randomizer(32) || message(32) || signature(256)"
+}

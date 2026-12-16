@@ -448,6 +448,53 @@ fn renewal_needs_a_valid_challenge_and_a_valid_credential() {
 }
 
 #[test]
+fn a_split_renewal_checks_the_proof_before_the_credential_is_spent() {
+    let (mut bridge, _) = tokens_bridge(Limits::default());
+    let (id, key) = (new_mailbox_id(), new_signing_key());
+    let renew_proof = |bridge: &mut TokensBridge, id: &MailboxId, key: &ed25519_dalek::SigningKey, action| {
+        let nonce: Nonce = bridge.challenge(id).unwrap().nonce.parse().unwrap();
+        SignedChallenge {
+            signature: key.sign(&challenge_message(action, id, &nonce)).to_bytes(),
+            nonce,
+        }
+    };
+    bridge.create_mailbox(Some("token-1"), &id, &keys_for(&key, 1)).unwrap();
+    let wrong_key = renew_proof(&mut bridge, &id, &new_signing_key(), Action::Renew);
+    assert_eq!(
+        bridge.verify_renewal_proof(&id, &wrong_key),
+        Err(BridgeError::ChallengeRejected)
+    );
+    let good = renew_proof(&mut bridge, &id, &key, Action::Renew);
+    bridge.verify_renewal_proof(&id, &good).unwrap();
+    bridge.renew_after_proof(Some("token-2"), &id).unwrap();
+    let again = renew_proof(&mut bridge, &id, &key, Action::Renew);
+    bridge.verify_renewal_proof(&id, &again).unwrap();
+    assert_eq!(
+        bridge.renew_after_proof(Some("token-2"), &id),
+        Err(BridgeError::NotAuthorised),
+        "token-2 was spent by the first renewal"
+    );
+}
+
+#[test]
+fn creation_can_be_checked_without_spending_the_credential() {
+    let (mut bridge, _) = tokens_bridge(Limits::default());
+    let (id, key) = (new_mailbox_id(), new_signing_key());
+    let keys = keys_for(&key, 1);
+    let invalid = MailboxKeys {
+        verification_key: [2; 32],
+        ..keys
+    };
+    assert_eq!(bridge.check_creatable(&id, &invalid), Err(BridgeError::InvalidKey));
+    assert_eq!(bridge.check_creatable(&id, &keys), Ok(()));
+    bridge.create_mailbox(Some("token-1"), &id, &keys).unwrap();
+    assert_eq!(bridge.check_creatable(&id, &keys), Err(BridgeError::MailboxExists));
+    bridge
+        .create_mailbox(Some("token-2"), &new_mailbox_id(), &keys)
+        .unwrap();
+}
+
+#[test]
 fn a_mailbox_stops_taking_posts_when_its_window_lapses_and_renewal_reopens_it() {
     let window = 48 * 3600;
     let (mut bridge, clock) = bridge_with(Limits {

@@ -1,0 +1,9 @@
+{
+  "name": "bridge-cloudflare-tooling",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "description": "Pinned wrangler for running the Worker locally. A development tool: never shipped.",
+  "devDependencies": {
+    "wrangler": "4.174.0"
+  }
+}

@@ -1,0 +1,21 @@
+[package]
+name = "bridge-cloudflare-tests"
+description = "Host-side tests of the hosted bridge: the shared protocol suite and Cloudflare-specific scenarios over HTTP against a running `wrangler dev`."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+bridge-core = { version = "0.1.0", path = "../bridge-core" }
+bridge-protocol-tests = { version = "0.1.0", path = "../bridge-protocol-tests" }
+bridge-tokens = { version = "0.1.0", path = "../bridge-tokens" }
+ed25519-dalek = "3.0.0"
+hex = "0.4.3"
+serde_json = "1.0.157"
+sha2 = "0.11.0"

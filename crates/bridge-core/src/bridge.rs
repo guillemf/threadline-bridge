@@ -48,6 +48,19 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
         keys: &MailboxKeys,
     ) -> Result<(), BridgeError> {
         self.authority.authorise(credential, self.clock.now())?;
+        self.check_creatable(id, keys)?;
+        Ok(self.store.create_mailbox(id, keys, self.clock.now())?)
+    }
+
+    /// Whether [`Bridge::create_mailbox`] would get past everything but authorisation: a valid
+    /// key, a free id and room under the global cap. Changes nothing. An adapter that spends a
+    /// single-use credential asynchronously calls this first, so a request that was never going
+    /// to succeed does not cost a token. Only call it for an already authorised caller: the
+    /// answer tells whether an id is taken.
+    ///
+    /// # Errors
+    /// Invalid key, duplicate id, global mailbox cap, or storage failure.
+    pub fn check_creatable(&self, id: &MailboxId, keys: &MailboxKeys) -> Result<(), BridgeError> {
         VerifyingKey::from_bytes(&keys.verification_key).map_err(|_| BridgeError::InvalidKey)?;
         if self.store.mailbox(id)?.is_some() {
             return Err(BridgeError::MailboxExists);
@@ -57,7 +70,7 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
                 return Err(BridgeError::GlobalCap);
             }
         }
-        Ok(self.store.create_mailbox(id, keys, self.clock.now())?)
+        Ok(())
     }
 
     /// Stores an opaque envelope. Its length must be exactly one bucket size, and the caller
@@ -188,7 +201,27 @@ impl<S: MailboxStore, A: WriteAuthority, C: Clock, E: Entropy> Bridge<S, A, C, E
         id: &MailboxId,
         proof: &SignedChallenge,
     ) -> Result<(), BridgeError> {
-        self.verify(Action::Renew, id, proof)?;
+        self.verify_renewal_proof(id, proof)?;
+        self.renew_after_proof(credential, id)
+    }
+
+    /// First half of [`Bridge::renew_mailbox`]: consumes the nonce and checks the renewal
+    /// signature. An adapter whose credential can only be spent asynchronously runs this, spends
+    /// the credential, then calls [`Bridge::renew_after_proof`], so a bad proof never reaches the
+    /// spending step.
+    ///
+    /// # Errors
+    /// Challenge rejected, unknown mailbox, rate limited, or storage failure.
+    pub fn verify_renewal_proof(&mut self, id: &MailboxId, proof: &SignedChallenge) -> Result<(), BridgeError> {
+        self.verify(Action::Renew, id, proof)
+    }
+
+    /// Second half of [`Bridge::renew_mailbox`]: authorises the credential and records the
+    /// renewal. The caller has just run [`Bridge::verify_renewal_proof`].
+    ///
+    /// # Errors
+    /// Not authorised, or storage failure.
+    pub fn renew_after_proof(&mut self, credential: Option<&str>, id: &MailboxId) -> Result<(), BridgeError> {
         self.authority.authorise(credential, self.clock.now())?;
         Ok(self.store.renew_mailbox(id, self.clock.now())?)
     }
