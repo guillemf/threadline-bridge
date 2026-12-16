@@ -1,0 +1,41 @@
+# Local development and CI only (`wrangler dev --config wrangler.dev.toml`, never deployed). It
+# is the production configuration plus the `dev` cargo feature, a dev-clock object, and a Polar
+# stub address. Keep the two files in step.
+name = "threadline-bridge-dev"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-12-01"
+
+[build]
+command = "worker-build --release --features dev"
+
+[observability]
+enabled = false
+head_sampling_rate = 0
+
+[vars]
+# workerd does not implement jurisdictions ("Jurisdiction restrictions are not implemented in
+# workerd"), so local runs leave it empty. Production sets "eu" (wrangler.toml).
+DO_JURISDICTION = ""
+# The protocol tests run a tiny Polar stub here.
+POLAR_API_BASE = "http://127.0.0.1:8791"
+POLAR_ORGANIZATION_ID = "dev-organisation"
+
+[[durable_objects.bindings]]
+name = "MAILBOX"
+class_name = "Mailbox"
+
+[[durable_objects.bindings]]
+name = "SPENT"
+class_name = "SpentTokens"
+
+[[durable_objects.bindings]]
+name = "ISSUER"
+class_name = "IssuerQuota"
+
+[[durable_objects.bindings]]
+name = "DEV"
+class_name = "DevControl"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Mailbox", "SpentTokens", "IssuerQuota", "DevControl"]

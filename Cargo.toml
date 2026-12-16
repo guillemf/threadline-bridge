@@ -5,6 +5,8 @@ members = [
     "crates/bridge-selfhost",
     "crates/bridge-protocol-tests",
     "crates/bridge-tokens",
+    "crates/bridge-cloudflare",
+    "crates/bridge-cloudflare-tests",
 ]
 
 [workspace.package]

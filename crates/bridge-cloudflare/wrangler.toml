@@ -1,0 +1,46 @@
+# Production configuration. Nothing in this repository deploys it: the first deploy, the host
+# name and the Polar organisation id are Threadline #515. Never run `wrangler deploy` from here
+# without that issue's go-ahead.
+name = "threadline-bridge"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[build]
+command = "worker-build --release"
+
+# Cloudflare's own logging stays off: no request logs, no traces, no sampling. The Worker never
+# logs request content either (a test guards the source).
+[observability]
+enabled = false
+head_sampling_rate = 0
+
+[observability.logs]
+enabled = false
+invocation_logs = false
+head_sampling_rate = 0
+
+[vars]
+# Objects are created and stored only in this jurisdiction. Leave empty to turn it off.
+DO_JURISDICTION = "eu"
+POLAR_API_BASE = "https://api.polar.sh"
+# Set at deploy time (#515). Not a secret.
+POLAR_ORGANIZATION_ID = ""
+
+# The 24 monthly issuer keys are secrets named ISSUER_KEY_YYYY_MM (base64 of PKCS#8 DER).
+
+[[durable_objects.bindings]]
+name = "MAILBOX"
+class_name = "Mailbox"
+
+[[durable_objects.bindings]]
+name = "SPENT"
+class_name = "SpentTokens"
+
+[[durable_objects.bindings]]
+name = "ISSUER"
+class_name = "IssuerQuota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Mailbox", "SpentTokens", "IssuerQuota"]

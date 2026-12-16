@@ -5,3 +5,5 @@
 [toolchain]
 channel = "1.99.0"
 components = ["clippy", "rustfmt"]
+# The hosted bridge is a wasm Worker.
+targets = ["wasm32-unknown-unknown"]

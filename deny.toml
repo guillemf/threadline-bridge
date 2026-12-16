@@ -1,9 +1,16 @@
+# No `targets` filter: the wasm32 dependencies of the hosted bridge are checked too.
 [graph]
 all-features = true
 
 [advisories]
 version = 2
 yanked = "deny"
+ignore = [
+    # "chrono is unmaintained": a notice, not a vulnerability. `worker` 0.9 (the Cloudflare Workers
+    # SDK, whose use #511 approved) depends on it for Durable Object alarm times and has no
+    # alternative today. Drop this when worker moves off chrono.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained notice; only reachable through the approved worker SDK" },
+]
 
 [licenses]
 unused-allowed-license = "allow"
