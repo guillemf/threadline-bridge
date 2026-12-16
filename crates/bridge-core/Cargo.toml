@@ -1,0 +1,23 @@
+[package]
+name = "bridge-core"
+description = "Protocol types, mailbox rules, quotas and expiry for the Threadline bridge. No I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+ed25519-dalek = "3.0.0"
+hex = "0.4.3"
+serde = { version = "1.0.230", features = ["derive"] }
+sha2 = "0.11.0"
+subtle = "2.6.1"
+thiserror = "2.0.21"
+
+[dev-dependencies]
+getrandom = "0.4.4"
+
+[lints]
+workspace = true

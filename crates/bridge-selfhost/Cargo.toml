@@ -1,0 +1,30 @@
+[package]
+name = "bridge-selfhost"
+description = "Self-hosted Threadline bridge: axum + SQLite adapter over bridge-core."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum = "0.8.9"
+bridge-core = { version = "0.1.0", path = "../bridge-core" }
+getrandom = "0.4.4"
+hex = "0.4.3"
+rusqlite = { version = "0.41", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+subtle = "2.6.1"
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "time", "signal"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "ansi"] }
+
+[dev-dependencies]
+axum = "0.8.9"
+bridge-protocol-tests = { path = "../bridge-protocol-tests" }
+tempfile = "3.27.0"
