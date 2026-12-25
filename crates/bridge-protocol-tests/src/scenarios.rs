@@ -359,12 +359,19 @@ pub fn the_daily_post_quota_is_enforced(harness: &impl Harness) {
 pub fn a_mailbox_is_rate_limited_per_minute(harness: &impl Harness) {
     let bridge = client(harness);
     let mailbox = bridge.open(&harness.write_credential());
-    harness.advance_clock(60);
     let wrong = Some("Capability not-the-capability");
-    for _ in 0..harness.limits().max_requests_per_minute {
-        assert_eq!(bridge.post(&mailbox.id, wrong, vec![0; KIB]).status, 401);
+    let burst = || {
+        harness.advance_clock(60);
+        for _ in 0..harness.limits().max_requests_per_minute {
+            assert_eq!(bridge.post(&mailbox.id, wrong, vec![0; KIB]).status, 401);
+        }
+        bridge.post(&mailbox.id, wrong, vec![0; KIB])
+    };
+    let mut limited = burst();
+    if limited.status == 401 {
+        // The real clock entered a new minute mid-burst, which restarts the count.
+        limited = burst();
     }
-    let limited = bridge.post(&mailbox.id, wrong, vec![0; KIB]);
     assert_eq!((limited.status, error_code(&limited)), (429, "rate_limited"));
     harness.advance_clock(60);
     assert_eq!(bridge.post(&mailbox.id, wrong, vec![0; KIB]).status, 401);
