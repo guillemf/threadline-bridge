@@ -80,7 +80,7 @@ A bad or missing signature, or a reused, expired or unknown nonce, gives 401.
 ## Hosted bridge (Cloudflare)
 
 Same routes, errors and rules as above, run by `bridge-core` inside Durable Objects. Nothing is deployed:
-the production deploy, host and Polar organisation id are Threadline **#515**. Everything here runs locally
+the production deploy to `sync.tline.tools` is Threadline **#515**. Everything here runs locally
 under `wrangler dev` (workerd), with no Cloudflare account or token.
 
 - **One Durable Object per mailbox** (SQLite-backed, named by the mailbox id) implements `MailboxStore` over
@@ -131,7 +131,7 @@ current month is issuable. Full table of codes in [docs/tokens.md](docs/tokens.m
 |---|---|---|
 | `ISSUER_KEY_YYYY_MM` | secret | Month's RSA-2048 key, base64 of PKCS#8 DER. Local: `.dev.vars` from `just dev-keys` |
 | `POLAR_API_BASE` | var | Default `https://api.polar.sh` |
-| `POLAR_ORGANIZATION_ID` | var | Polar organisation id (not a secret). Set at deploy time |
+| `POLAR_ORGANIZATION_ID` | var | Polar organisation id (not a secret), set in `wrangler.toml` |
 | `DO_JURISDICTION` | var | `eu` in production, empty to turn it off |
 
 `wrangler.toml` turns Cloudflare's observability, logs and sampling off. The code never reads a client address or
