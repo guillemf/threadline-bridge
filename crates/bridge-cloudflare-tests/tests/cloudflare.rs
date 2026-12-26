@@ -220,6 +220,29 @@ fn a_licence_is_limited_to_five_draws_and_four_hundred_tokens_a_month() {
 }
 
 #[test]
+fn a_licences_record_deletes_itself_when_its_last_month_ends() {
+    with_worker(|worker| {
+        let key = "granted-licence-key-ended";
+        let (_, blinded) = worker.blind(worker.month(), 1);
+        assert_eq!(worker.issue(&worker.draw(key, &blinded)).status, 200);
+        let state = worker.quota(key, "state").json;
+        assert_eq!(state["tables"], 1);
+        let rings = state["alarm"].as_u64().expect("an alarm is set");
+        assert!(
+            rings.abs_diff(worker.month().valid_until()) <= 5,
+            "rings at the end of the grace, not {rings}"
+        );
+        assert_eq!(worker.quota(key, "alarm").status, 200);
+        assert_eq!(worker.quota(key, "state").json["tables"], 0, "nothing is left");
+        assert_eq!(
+            worker.issue(&worker.draw(key, &blinded)).status,
+            200,
+            "a later draw starts afresh"
+        );
+    });
+}
+
+#[test]
 fn only_the_current_month_is_issuable() {
     with_worker(|worker| {
         let (_, blinded) = worker.blind(worker.month().next(), 1);

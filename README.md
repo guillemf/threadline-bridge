@@ -122,8 +122,8 @@ crash is not given back.
 `POST {POLAR_API_BASE}/v1/customer-portal/license-keys/validate` (`key`, `organization_id`, `activation_id`):
 200 `granted` is accepted, other 4xx and non-granted statuses are refused (401 `licence_invalid`), and 429, 5xx or a
 network failure are 503 `vendor_unavailable`. The draw is then counted against the licence (5 draws, 80 messages per
-draw, 400 tokens per month) in an object named by `SHA-256(licence_key)`, and signed with that month's key. Only the
-current month is issuable. Full table of codes in [docs/tokens.md](docs/tokens.md).
+draw, 400 tokens per month) in an object named by `SHA-256(licence_key)`, which deletes itself three days
+after the month of the last draw ends, and signed with that month's key. Only the current month is issuable. Full table of codes in [docs/tokens.md](docs/tokens.md).
 
 ### Configuration
 
@@ -187,6 +187,10 @@ The image has no shell or `curl`, so it declares no `HEALTHCHECK`; probe `GET /h
 `just check` runs fmt, clippy (`-D warnings`), tests and `cargo deny check`, as CI does. It stays host-only:
 the Worker's wasm-only code compiles to nothing on the host, and the Cloudflare tests skip without a running
 worker. `just cf-check` covers the hosted bridge (see above).
+
+## Security
+
+Report a vulnerability in private: see [SECURITY.md](SECURITY.md).
 
 ## Licence
 
