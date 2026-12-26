@@ -11,6 +11,7 @@ use bridge_core::Limits;
 use bridge_protocol_tests::{Client, Harness, Reply, TestMailbox};
 use bridge_tokens::{Month, MonthPublic, PendingToken};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 /// Address the worker's `wrangler.dev.toml` points `POLAR_API_BASE` at.
 const POLAR_ADDRESS: &str = "127.0.0.1:8791";
@@ -97,6 +98,13 @@ impl Worker {
         let headers = [("content-type", "application/json")];
         self.client
             .send("POST", "/v1/tokens", &headers, body.to_string().into_bytes())
+    }
+
+    /// Calls the dev surface of a licence's quota object: `state` or `alarm`.
+    pub fn quota(&self, licence_key: &str, what: &str) -> Reply {
+        let licence = hex::encode(Sha256::digest(licence_key.as_bytes()));
+        self.client
+            .send("POST", &format!("/__dev/quota/{what}?licence={licence}"), &[], vec![])
     }
 
     /// The published public key for `month`.

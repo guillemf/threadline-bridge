@@ -1,5 +1,7 @@
 //! The token issuer: `POST /v1/tokens` and `GET /v1/tokens/keys`, and the per-licence quota object.
 
+use std::time::Duration;
+
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use bridge_tokens::policy::{Refusal, Usage, MAX_PER_DRAW};
 use bridge_tokens::{IssueError, Month, Verdict};
@@ -15,6 +17,7 @@ use super::api::{json_reply, ApiError, ApiResult};
 use super::keys::month_keys;
 use super::namespaces::{stub, ISSUER};
 use super::polar;
+use super::runtime::system_now;
 
 /// How many months ahead of the current one keys are published.
 const MONTHS_PUBLISHED: u32 = 24;
@@ -142,7 +145,8 @@ pub fn keys(env: &Env, now: u64) -> ApiResult<Response> {
 }
 
 /// One licence's draw counts per month, in the object named by SHA-256 of the key. It holds the
-/// month and two counters, never the key or an activation id.
+/// month and two counters, never the key or an activation id, and deletes itself when the grace
+/// of its last month ends, so nothing of an ended licence stays behind.
 #[durable_object]
 pub struct IssuerQuota {
     state: State,
@@ -154,19 +158,55 @@ impl DurableObject for IssuerQuota {
     }
 
     async fn fetch(&self, mut request: Request) -> Result<Response> {
+        #[cfg(feature = "dev")]
+        match request.path().as_str() {
+            super::dev::QUOTA_STATE_PATH => return self.dev_state().await,
+            super::dev::QUOTA_ALARM_PATH => return self.forget().await,
+            _ => {}
+        }
         let reservation: Reservation = request.json().await?;
+        // Before the first write, so there is never a record without an end.
+        self.drop_after(&reservation.month).await?;
         match self.reserve(&reservation)? {
             Ok(()) => Response::ok(""),
             Err(refusal) => Ok(Response::from_json(&json!({ "error": refusal.code() }))?
                 .with_status(IssueError::Policy(refusal).http_status())),
         }
     }
+
+    /// No draw since the last month's grace ended: forget the licence.
+    async fn alarm(&self) -> Result<Response> {
+        self.forget().await
+    }
 }
 
 impl IssuerQuota {
+    async fn forget(&self) -> Result<Response> {
+        self.state.storage().delete_all().await?;
+        Response::ok("")
+    }
+
     fn run(&self, query: &str, params: Vec<SqlStorageValue>) -> Result<Vec<Vec<SqlStorageValue>>> {
         let cursor = self.state.storage().sql().exec(query, params)?;
         cursor.raw().collect()
+    }
+
+    /// Arranges for the record to delete itself when `month`'s grace ends. Each draw replaces the
+    /// alarm, so a licence in use keeps its counts.
+    async fn drop_after(&self, month: &str) -> Result<()> {
+        let month: Month = month.parse().map_err(|_| worker::Error::from("month"))?;
+        let wait = month.valid_until().saturating_sub(system_now()).max(1);
+        self.state.storage().set_alarm(Duration::from_secs(wait)).await
+    }
+
+    /// When the alarm rings (Unix seconds) and how many tables are stored, for the tests.
+    #[cfg(feature = "dev")]
+    async fn dev_state(&self) -> Result<Response> {
+        let alarm = self.state.storage().get_alarm().await?.map(|millis| millis / 1000);
+        let tables = self
+            .run("SELECT name FROM sqlite_master WHERE name = 'quota'", vec![])?
+            .len();
+        Response::from_json(&json!({ "alarm": alarm, "tables": tables }))
     }
 
     /// Counts the draw, or says which cap it would cross. Runs without awaiting, so it is atomic.
