@@ -69,7 +69,8 @@ Client side, per token: pick 32 random bytes `message`; blind it against the mon
 | 503 | `month_key_unavailable` | No key configured for the month (an operator fault) |
 
 Per licence key and month: at most 5 draws, 80 blinded messages per draw, 400 tokens. Counted per
-`SHA-256(licence_key)` in one Durable Object, which stores only the month and two counters. The
+`SHA-256(licence_key)` in one Durable Object, which stores only the month and two counters
+and deletes itself three days after the month of the licence's last draw ends. The
 licence key and activation id are never stored or logged. The ten-mailboxes-per-licence cap is
 bounded by the 400-token cap: the issuer cannot see creations, so it tracks nothing more.
 
