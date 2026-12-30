@@ -9,6 +9,7 @@
 // The pure modules are used by the wasm code only; on the host they exist to be unit-tested.
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
+mod alarm;
 mod route;
 mod status;
 

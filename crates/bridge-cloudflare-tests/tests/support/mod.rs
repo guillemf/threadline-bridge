@@ -107,6 +107,13 @@ impl Worker {
             .send("POST", &format!("/__dev/quota/{what}?licence={licence}"), &[], vec![])
     }
 
+    /// When a mailbox object's alarm rings, in Unix seconds.
+    pub fn alarm(&self, mailbox: &TestMailbox) -> u64 {
+        let path = format!("/__dev/mailbox/alarm?mailbox={}", mailbox.id);
+        let reply = self.client.send("POST", &path, &[], vec![]);
+        reply.json.as_u64().expect("an alarm is set")
+    }
+
     /// The published public key for `month`.
     pub fn public_key(&self, month: Month) -> MonthPublic {
         let reply = self.client.send("GET", "/v1/tokens/keys", &[], vec![]);

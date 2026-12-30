@@ -23,6 +23,8 @@ pub const EXPIRE_SPENT_PREFIX: &str = "/__dev/expire/";
 pub const QUOTA_STATE_PATH: &str = "/__dev/quota/state";
 /// Path a licence's quota object runs its alarm on.
 pub const QUOTA_ALARM_PATH: &str = "/__dev/quota/alarm";
+/// Path a mailbox object reports its alarm on.
+pub const MAILBOX_ALARM_PATH: &str = "/__dev/mailbox/alarm";
 const CONTROL: &str = "DEV";
 
 /// The dev clock offset and the ids the test surface has seen.
@@ -106,6 +108,7 @@ struct Query {
     secs: Option<u64>,
     month: Option<String>,
     licence: Option<String>,
+    mailbox: Option<String>,
 }
 
 /// Serves `/__dev/...`; `None` when the path is not one.
@@ -125,6 +128,7 @@ pub async fn handle(request: Request, env: &Env, now: u64) -> Option<ApiResult<R
         (Method::Post, "expire") => expire(env, now).await,
         (Method::Post, "quota/state") => quota(env, query.licence, QUOTA_STATE_PATH).await,
         (Method::Post, "quota/alarm") => quota(env, query.licence, QUOTA_ALARM_PATH).await,
+        (Method::Post, "mailbox/alarm") => mailbox_alarm(env, query.mailbox).await,
         (Method::Post, "token") => mint(env, query.month, now).await,
         _ => return None,
     };
@@ -171,6 +175,15 @@ async fn quota(env: &Env, licence: Option<String>, path: &str) -> ApiResult<Resp
     init.with_method(Method::Post);
     let request = Request::new_with_init(&format!("https://dev.internal{path}"), &init)?;
     Ok(stub(env, ISSUER, &licence)?.fetch_with_request(request).await?)
+}
+
+/// Asks a mailbox object when its alarm rings.
+async fn mailbox_alarm(env: &Env, mailbox: Option<String>) -> ApiResult<Response> {
+    let mailbox = mailbox.ok_or_else(|| bad_request("invalid_request"))?;
+    let mut init = RequestInit::new();
+    init.with_method(Method::Post);
+    let request = Request::new_with_init(&format!("https://dev.internal{MAILBOX_ALARM_PATH}"), &init)?;
+    Ok(stub(env, MAILBOX, &mailbox)?.fetch_with_request(request).await?)
 }
 
 /// Mints a valid single-use token for `month` (default: the current one) with the dev key, with
