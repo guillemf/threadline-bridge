@@ -144,6 +144,31 @@ fn a_mailbox_with_nothing_left_is_removed_once_it_can_hold_nothing() {
 }
 
 #[test]
+fn the_expiry_alarm_rings_when_the_first_envelope_turns_fourteen_days_old() {
+    with_worker(|worker| {
+        let (mailbox, _) = worker.create(&worker.token());
+        let auth = format!("Capability {}", mailbox.capability);
+        let post = || worker.client.post(&mailbox.id, Some(&auth), vec![0; 1024]).status;
+        let posted_at = worker.now();
+        assert_eq!(post(), 201);
+        let rings = worker.alarm(&mailbox);
+        assert!(
+            rings.abs_diff(posted_at + 14 * 24 * 3600) <= 5,
+            "rings {} s after the first post",
+            rings - posted_at
+        );
+        worker.advance(3600);
+        assert_eq!(post(), 201);
+        assert_eq!(worker.alarm(&mailbox), rings, "a later post leaves the alarm alone");
+        let renewed = worker
+            .client
+            .renew(&mailbox, Some(&worker.token()), &mailbox.key, Action::Renew);
+        assert_eq!(renewed.status, 204);
+        assert_eq!(worker.alarm(&mailbox), rings, "a renewal leaves the alarm alone");
+    });
+}
+
+#[test]
 fn a_lapsed_licence_gets_no_tokens() {
     with_worker(|worker| {
         let (_, blinded) = worker.blind(worker.month(), 2);
